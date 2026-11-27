@@ -14,7 +14,7 @@ import urllib.request
 
 import pytest
 
-from conartist import app
+from conartist import app, coach
 
 
 @pytest.fixture(scope="module")
@@ -22,6 +22,9 @@ def base_url(tmp_path_factory):
     tmp = tmp_path_factory.mktemp("db")
     monkey = pytest.MonkeyPatch()
     monkey.setenv("CONARTIST_DB", str(tmp / "http.db"))
+    # These tests cover the HTTP contract, so the optional model must not make
+    # a network call inside them. The coach has its own tests.
+    monkey.setattr(coach.model, "complete", lambda *a, **k: None)
     server = app.make_server(0)
     thread = threading.Thread(target=server.serve_forever, daemon=True)
     thread.start()

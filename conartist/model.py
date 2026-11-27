@@ -4,87 +4,102 @@ Design rules, because this file talks to a remote model:
 
 1. The Sprite holds no API key. Every call goes to
    ``https://api.sprites.dev/v1/gateway/<provider>/<connection>/...``
-   and the gateway attaches the credential. Nothing secret is ever on disk here.
-2. The connector is discovered from ``/v1/gateway/list`` at call time, so the
-   code does not hardcode a connection id that rotates.
-3. Every failure returns None. The product grades with code, so a missing
-   model costs explanation quality and nothing else.
+   and the gateway attaches the credential. Nothing secret is on disk here.
+2. The connector is discovered from ``/v1/gateway/list`` and cached, so no
+   connection id is hardcoded and a rotated connector keeps working.
+3. Every failure returns None. Grading never depends on the model, so a broken
+   connector costs explanation quality and nothing else.
+
+Run ``python3 -m conartist.model`` inside the Sprite to see what it found.
 """
 
 from __future__ import annotations
 
 import json
+import sys
 import time
 import urllib.error
 import urllib.request
 
 GATEWAY_LIST_URL = "https://api.sprites.dev/v1/gateway/list"
 
-# Preference order. OpenRouter is the managed connector, so it needs no
-# account of the user's own; Ollama is the bring-your-own-key alternative.
+# Connector identifiers to look for, best first. A custom-API connector is
+# matched by its name, which is why the same string can appear as either.
 PROVIDERS: tuple[str, ...] = ("openrouter", "ollama")
 
-# Model ids are provider-specific and are not interchangeable.
-DEFAULT_MODELS: dict[str, str] = {
-    "openrouter": "openai/gpt-4o-mini",
-    "ollama": "gpt-oss:20b",
-}
-
-REQUEST_TIMEOUT = 45.0
+PRIMARY_MODEL = "openai/gpt-4o-mini"
+FALLBACK_SUFFIX = ":free"
 
 # The list endpoint is a network call, so its answer is cached. A health check
 # reports the cached value and never pays for a lookup itself.
 DISCOVERY_TTL_SECONDS = 300.0
-_discovered_at = 0.0
+REQUEST_TIMEOUT = 45.0
+
 _discovered: tuple[str, str] | None = None
+_discovered_at = 0.0
+_fallback_model: str | None = None
 
 SYSTEM_PROMPT = (
-    "You write one short sentence at a time for a scam-awareness trainer. "
-    "Be calm and specific. Never invent details that are not in the text you "
-    "are given. Never use emoji or markdown."
+    "You write short messages for a scam-awareness trainer. Be calm and "
+    "specific. Never invent details that are not in the text you are given. "
+    "Never use emoji or markdown."
 )
 
 
 def _https(url: str) -> str:
-    """Refuse anything that is not https, so a bad env value cannot widen this."""
+    """Refuse anything that is not https, so a bad value cannot widen this."""
     return url if url.startswith("https://") else ""
 
 
-def gateway_base(provider: str) -> str:
-    """Look up a connected provider's gateway base URL, or "" if not connected."""
-    request = urllib.request.Request(GATEWAY_LIST_URL, method="GET")  # noqa: S310
+def _get_json(url: str, timeout: float = 10.0) -> dict[str, object] | None:
+    request = urllib.request.Request(url, method="GET")  # noqa: S310
     try:
-        with urllib.request.urlopen(request, timeout=10) as response:  # noqa: S310
+        with urllib.request.urlopen(request, timeout=timeout) as response:  # noqa: S310
             payload = json.loads(response.read().decode())
     except (urllib.error.URLError, TimeoutError, ValueError, OSError):
-        return ""
+        return None
+    return payload if isinstance(payload, dict) else None
 
-    for connection in payload.get("connections", []):
-        if connection.get("provider") != provider:
-            continue
-        base = _https(str(connection.get("gateway_base_url", "")))
-        if base:
-            return base.rstrip("/")
-    return ""
+
+def connections() -> list[dict[str, object]]:
+    """Every connector this org has granted to this Sprite."""
+    payload = _get_json(GATEWAY_LIST_URL)
+    if not payload:
+        return []
+    found = payload.get("connections")
+    return found if isinstance(found, list) else []
+
+
+def describe(connection: dict[str, object]) -> tuple[str, str]:
+    """The label a human recognises and the gateway base URL."""
+    label = str(connection.get("name") or connection.get("provider") or "model")
+    base = _https(str(connection.get("gateway_base_url", ""))).rstrip("/")
+    return label, base
 
 
 def connection(refresh: bool = False) -> tuple[str, str] | None:
-    """First connected provider and its base URL, in preference order.
-
-    Cached for a few minutes, because every drill answer and every scheduled
-    pass would otherwise pay for a second round trip.
-    """
+    """First usable connector and its base URL, cached for a few minutes."""
     global _discovered, _discovered_at
 
     if not refresh and time.monotonic() - _discovered_at < DISCOVERY_TTL_SECONDS:
         return _discovered
 
     _discovered = None
-    for provider in PROVIDERS:
-        base = gateway_base(provider)
-        if base:
-            _discovered = (provider, base)
+    available = connections()
+    for wanted in PROVIDERS:
+        for candidate in available:
+            label, base = describe(candidate)
+            names = {
+                str(candidate.get("provider", "")).lower(),
+                str(candidate.get("name", "")).lower(),
+                label.lower(),
+            }
+            if wanted in names and base:
+                _discovered = (label, base)
+                break
+        if _discovered:
             break
+
     _discovered_at = time.monotonic()
     return _discovered
 
@@ -94,35 +109,49 @@ def available() -> bool:
 
 
 def model_name() -> str:
-    """Model id in use, or "" when no connector is connected."""
     found = connection()
-    return DEFAULT_MODELS[found[0]] if found else ""
+    return PRIMARY_MODEL if found else ""
 
 
 def cached_name() -> str:
     """Model id from the cached lookup only. Never touches the network."""
     if time.monotonic() - _discovered_at >= DISCOVERY_TTL_SECONDS:
         return ""
-    return DEFAULT_MODELS[_discovered[0]] if _discovered else ""
+    return PRIMARY_MODEL if _discovered else ""
 
 
 def forget_connection() -> None:
     """Force the next call to look the connector up again."""
-    global _discovered, _discovered_at
+    global _discovered, _discovered_at, _fallback_model
     _discovered = None
     _discovered_at = 0.0
+    _fallback_model = None
 
 
-def complete(prompt: str, *, max_tokens: int = 160) -> str | None:
-    """One chat completion, or None. Never raises."""
-    found = connection()
-    if not found:
+def _free_model(base: str) -> str | None:
+    """First free model the provider advertises. None if the list fails."""
+    global _fallback_model
+    if _fallback_model:
+        return _fallback_model
+
+    payload = _get_json(f"{base}/models")
+    if not payload:
         return None
-    provider, base = found
+    entries = payload.get("data")
+    if not isinstance(entries, list):
+        return None
+    for entry in entries:
+        model_id = str(entry.get("id", "")) if isinstance(entry, dict) else ""
+        if model_id.endswith(FALLBACK_SUFFIX):
+            _fallback_model = model_id
+            return model_id
+    return None
 
+
+def _chat(base: str, model_id: str, prompt: str, max_tokens: int) -> str | None:
     body = json.dumps(
         {
-            "model": DEFAULT_MODELS[provider],
+            "model": model_id,
             "messages": [
                 {"role": "system", "content": SYSTEM_PROMPT},
                 {"role": "user", "content": prompt},
@@ -141,7 +170,7 @@ def complete(prompt: str, *, max_tokens: int = 160) -> str | None:
     try:
         with urllib.request.urlopen(request, timeout=REQUEST_TIMEOUT) as response:  # noqa: S310
             payload = json.loads(response.read().decode())
-        text = payload["choices"][0]["message"]["content"]
+        message = payload["choices"][0]["message"]["content"]
     except (
         urllib.error.URLError,
         TimeoutError,
@@ -151,10 +180,48 @@ def complete(prompt: str, *, max_tokens: int = 160) -> str | None:
         TypeError,
         OSError,
     ):
-        # A broken connector must never take the trainer down. Forget the
-        # lookup so the next call rediscovers instead of trusting a stale one.
-        forget_connection()
         return None
 
-    cleaned = " ".join(str(text).split())
+    cleaned = " ".join(str(message).split())
     return cleaned or None
+
+
+def complete(prompt: str, *, max_tokens: int = 160) -> str | None:
+    """One chat completion, or None. Never raises.
+
+    Retries once on a free model if the paid one fails, which covers an
+    unfunded account without hiding the failure from the logs.
+    """
+    found = connection()
+    if not found:
+        return None
+    _label, base = found
+
+    written = _chat(base, PRIMARY_MODEL, prompt, max_tokens)
+    if written is not None:
+        return written
+
+    spare = _free_model(base)
+    if spare:
+        written = _chat(base, spare, prompt, max_tokens)
+        if written is not None:
+            return written
+
+    forget_connection()
+    return None
+
+
+def main() -> None:
+    """Print what this Sprite can reach. Handy inside the Sprite."""
+    listed = connections()
+    if not listed:
+        print("no connectors granted to this Sprite")
+    for candidate in listed:
+        label, base = describe(candidate)
+        print(f"{label}: {base or '(no gateway url)'}")
+    print("chosen:", model_name() or "none")
+
+
+if __name__ == "__main__":
+    main()
+    sys.exit(0)

@@ -99,7 +99,7 @@ uv run --with ruff --python 3.13 ruff check .
 uv run --with mypy --python 3.13 mypy
 ```
 
-149 tests. They cover the grader, the drill selector, the HTTP surface, the
+159 tests. They cover the grader, the drill selector, the HTTP surface, the
 threading model, and every rule that decides whether a model-written drill is
 allowed to exist.
 
