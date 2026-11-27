@@ -2,7 +2,7 @@
 
 | # | Risk | Impact | Mitigation |
 |---|---|---|---|
-| R1 | Managed OpenRouter connector cannot be created (plan restriction, billing gate) | No connector → submission does not qualify | Fallback: BYOK OpenRouter connector using the key in `~/Documents/api.txt`. Verified before recording the demo. |
+| R1 | The `custom_api` connector is not created, or the OpenRouter key stops working mid-demo | No connector → submission does not qualify; no coach text | The key is already verified (models + a chat completion returned 200). `model.py` falls back to a `:free` model on failure, and the product still grades with code. Confirm the gateway end to end before recording. |
 | R2 | Judges see a "scam message generator" and read it as a phishing toolkit | Reputation damage, disqualification | `.invalid` links only, code-enforced; every card labelled *simulated*; README states the safety property first; nothing is ever sent to a real person. |
 | R3 | Private demo URL means judges only watch the video | Weaker score than a live link | Video shows the full loop including the scheduler log; flip the URL to public at submission unless the owner says otherwise. |
 | R4 | The before/after number is one person, one sitting | Weak evidence, easy to attack | State the method and the n=1 limitation in the same breath as the number. Never call it a study. |

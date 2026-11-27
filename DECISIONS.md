@@ -23,12 +23,23 @@ could resolve, the product would be a phishing kit with a scoreboard. RFC 2606
 reserves `.invalid` precisely for this: it can never resolve. The generated-drill
 validator rejects any other host, so the property holds for model output too.
 
-## D4 — Managed OpenRouter connector rather than a bring-your-own key (2026-11-27)
+## D4 — A `custom_api` connector in front of OpenRouter (2026-11-27)
 
-The submission must use at least one Sprites connector. Managed OpenRouter needs
-no new account and no key handling, and the spend is cents. A BYOK connector
-would mean a provider key crossing a chat log and living in an org database for
-a weekend demo.
+The submission must use at least one Sprites connector. The first plan was the
+managed OpenRouter connector described in the Sprites docs, but `openrouter` is
+not among the 57 providers this org can connect (checked with
+`GET /v1/gateway/list` from inside the Sprite), so there is nothing managed to
+enable.
+
+Chosen instead: a `custom_api` connector named `openrouter`, base URL
+`https://openrouter.ai/api/v1`, which wraps the key the owner already holds. It
+is still a real connector: the credential lives in the org, the Sprite only ever
+sees the gateway URL, and rotating the key touches one place. Discovery in
+`model.py` matches on the connector name, not on the provider, because a custom
+connector reports `provider: custom_api`.
+
+Rejected: Ollama (no account, and free accounts report 402), and any new
+provider signup (time and money for no judging benefit).
 
 ## D5 — Standard library only (2026-11-27)
 
