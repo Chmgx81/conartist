@@ -1,0 +1,189 @@
+"""New drill bodies written by the model, accepted or rejected by code.
+
+Why generate at all: a family trains for weeks, and a fixed corpus of messages
+runs out. The model writes fresh wording for a template the author already
+wrote, so the daily drill does not start to look familiar.
+
+Why the code still decides: the model can only re-word. The template carries
+the category, the difficulty and the list of red flags, so the answer key is
+fixed before the model speaks. Every generated body then has to pass the checks
+below, and a body that fails is thrown away with no user-visible trace.
+
+The safety property that makes this defensible: every URL a generated drill
+may contain ends in ``.invalid``, a top-level domain reserved by RFC 2606 that
+can never resolve. Even if someone screenshotted a drill and sent it to a
+relative, the link would go nowhere. No real phone number or account number can
+survive the digit check either.
+"""
+
+from __future__ import annotations
+
+import hashlib
+import re
+
+from . import model
+from .corpus import Drill
+
+MIN_LENGTH = 40
+MAX_LENGTH = 320
+
+URL_RE = re.compile(r"https?://\S+", re.IGNORECASE)
+HOST_RE = re.compile(r"https?://([^\s/]+)", re.IGNORECASE)
+DIGIT_RUN_RE = re.compile(r"\d[\d\s-]{8,}")
+SYNTHETIC_TLD = ".invalid"
+
+# Cues that must appear for a flag to be honest about what the message is doing.
+FLAG_CUES: dict[str, tuple[str, ...]] = {
+    "payment_request": (
+        "fee",
+        "pay",
+        "payment",
+        "transfer",
+        "deposit",
+        "voucher",
+        "top up",
+    ),
+    "credential_request": (
+        "pin",
+        "otp",
+        "password",
+        "account number",
+        "bvn",
+        "login",
+        "details",
+        "verification number",
+        "card number",
+    ),
+    "urgency": (
+        "now",
+        "today",
+        "immediately",
+        "urgent",
+        "before",
+        "hours",
+        "expires",
+        "last chance",
+        "2moro",
+        "final",
+    ),
+    "too_good_offer": (
+        "won",
+        "selected",
+        "grant",
+        "prize",
+        "salary",
+        "guarantee",
+        "free",
+        "congratulations",
+        "award",
+    ),
+    "secrecy_request": ("between us", "quiet", "do not tell", "tell anyone"),
+    "remote_access": ("anydesk", "teamviewer", "remote", "code", "install"),
+}
+
+PROMPT = """You are writing ONE fake scam message for a training drill. It is
+never sent to anyone; a family member reads it in a web app, picks a safe
+action, and is scored.
+
+Copy the shape of this message but change the wording so it is not the same
+text again:
+
+SENDER: {sender}
+MESSAGE: {body}
+
+Rules, all mandatory:
+- One line, {min_len} to {max_len} characters, plain ASCII, no emoji, no markdown.
+- Keep these warning signs present: {flags}.
+- If you include a link, its host must end in {tld} - for example
+  https://brand-name.pay-{tld}/track . Never use a real domain.
+- No phone number unless the digits contain 000. No real account numbers.
+- Do not mention that this is a drill.
+- Reply with the message text only, nothing else."""
+
+
+def _has_cue(body: str, flag: str) -> bool:
+    cues = FLAG_CUES.get(flag)
+    if not cues:
+        return True
+    lowered = body.lower()
+    return any(cue in lowered for cue in cues)
+
+
+def check(body: str, template: Drill) -> str | None:
+    """Return None if the body is acceptable, else the reason it is not."""
+    if not MIN_LENGTH <= len(body) <= MAX_LENGTH:
+        return "length"
+    if "\n" in body or "\r" in body:
+        return "not one line"
+    if not body.isascii():
+        return "not ascii"
+    if any(mark in body for mark in ("*", "_", "#", "|")):
+        return "markdown"
+
+    hosts = HOST_RE.findall(body)
+    for host in hosts:
+        if not host.lower().endswith(SYNTHETIC_TLD):
+            return "real domain"
+    wants_link = "lookalike_domain" in template.flags
+    if wants_link and not hosts:
+        return "missing link"
+    if not wants_link and hosts:
+        return "unexpected link"
+
+    # Cues are read from the prose only: a word that appears in a URL path says
+    # nothing about what the message is asking the reader to do.
+    prose = URL_RE.sub(" ", body)
+
+    for run in DIGIT_RUN_RE.findall(body):
+        digits = re.sub(r"\D", "", run)
+        if len(digits) >= 9 and "000" not in digits:
+            return "real-looking number"
+
+    for flag in template.flags:
+        if not _has_cue(prose, flag):
+            return f"missing cue for {flag}"
+
+    if body.strip().lower() == template.body.strip().lower():
+        return "identical to template"
+
+    return None
+
+
+def build_prompt(template: Drill) -> str:
+    return PROMPT.format(
+        sender=template.sender,
+        body=template.body,
+        min_len=MIN_LENGTH,
+        max_len=MAX_LENGTH,
+        flags=", ".join(template.flags),
+        tld=SYNTHETIC_TLD,
+    )
+
+
+def key_for(body: str) -> str:
+    """Stable key from the body, so the same text is never stored twice."""
+    digest = hashlib.sha1(body.encode(), usedforsecurity=False).hexdigest()
+    return f"gen-{digest[:12]}"
+
+
+def from_template(template: Drill) -> Drill | None:
+    """Ask the model for one variation. None if it is unavailable or rejected."""
+    body = model.complete(build_prompt(template), max_tokens=200)
+    if body is None:
+        return None
+
+    body = body.strip().strip('"').strip()
+    if check(body, template) is not None:
+        return None
+
+    return Drill(
+        key=key_for(body),
+        category=template.category,
+        level=template.level,
+        sender=template.sender,
+        body=body,
+        flags=template.flags,
+        safe_actions=template.safe_actions,
+        is_scam=template.is_scam,
+        origin="generated",
+    )

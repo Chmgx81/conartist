@@ -1,0 +1,199 @@
+"""HTTP surface for Con Artist.
+
+Standard library only, so the Sprite needs no package install and a cold wake
+starts serving in milliseconds.
+"""
+
+from __future__ import annotations
+
+import json
+import logging
+import os
+import re
+import threading
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
+from urllib.parse import parse_qs, urlparse
+
+from . import coach, drills, grading, model, scheduler, store
+
+PORT = int(os.environ.get("PORT", "8080"))
+WEB_ROOT = Path(__file__).resolve().parent.parent / "web"
+MAX_BODY = 8 * 1024
+NAME_RE = re.compile(r"^[\w .'-]{1,40}$", re.UNICODE)
+
+# Only these files are reachable. A map, not a path join, so a crafted URL
+# cannot escape the web directory.
+STATIC_FILES: dict[str, tuple[str, str]] = {
+    "/": ("index.html", "text/html; charset=utf-8"),
+    "/index.html": ("index.html", "text/html; charset=utf-8"),
+    "/app.js": ("app.js", "text/javascript; charset=utf-8"),
+    "/style.css": ("style.css", "text/css; charset=utf-8"),
+}
+
+SECURITY_HEADERS = {
+    "X-Content-Type-Options": "nosniff",
+    "Referrer-Policy": "no-referrer",
+    "X-Frame-Options": "DENY",
+    "Content-Security-Policy": (
+        "default-src 'self'; img-src 'self' data:; frame-ancestors 'none'"
+    ),
+}
+
+log = logging.getLogger("conartist")
+
+
+def _json(
+    handler: BaseHTTPRequestHandler, status: int, payload: dict[str, object]
+) -> None:
+    body = json.dumps(payload).encode()
+    handler.send_response(status)
+    handler.send_header("Content-Type", "application/json")
+    handler.send_header("Content-Length", str(len(body)))
+    handler.send_header("Cache-Control", "no-store")
+    for key, value in SECURITY_HEADERS.items():
+        handler.send_header(key, value)
+    handler.end_headers()
+    handler.wfile.write(body)
+
+
+def _read_json(handler: BaseHTTPRequestHandler) -> dict[str, object]:
+    length = int(handler.headers.get("Content-Length") or 0)
+    if length <= 0 or length > MAX_BODY:
+        raise ValueError("request body missing or too large")
+    payload = json.loads(handler.rfile.read(length).decode())
+    if not isinstance(payload, dict):
+        raise ValueError("request body must be a JSON object")
+    return payload
+
+
+def _profile(payload: dict[str, object]) -> str:
+    name = str(payload.get("profile", "")).strip()
+    if not NAME_RE.match(name):
+        raise ValueError("profile name must be 1-40 letters, digits or . _ - '")
+    store.ensure_profile(store.thread_conn(), name)
+    return name
+
+
+class Handler(BaseHTTPRequestHandler):
+    server_version = "ConArtist/1.0"
+
+    def log_message(self, fmt: str, *args: object) -> None:
+        log.info("%s %s", self.address_string(), fmt % args)
+
+    def do_GET(self) -> None:  # noqa: N802 - BaseHTTPRequestHandler API
+        path = urlparse(self.path).path
+        if path in STATIC_FILES:
+            return self._serve_static(path)
+        if path == "/healthz":
+            conn = store.thread_conn()
+            return _json(
+                self,
+                200,
+                {
+                    "ok": True,
+                    "profiles": len(store.list_profiles(conn)),
+                    "model": model.cached_name(),
+                    "generated": store.variant_count(conn),
+                },
+            )
+        if path == "/api/profiles":
+            return _json(
+                self, 200, {"profiles": store.list_profiles(store.thread_conn())}
+            )
+        if path == "/api/stats":
+            name = (parse_qs(urlparse(self.path).query).get("profile") or [""])[0]
+            if not NAME_RE.match(name):
+                return _json(self, 400, {"error": "bad profile name"})
+            return _json(self, 200, store.summary(store.thread_conn(), name))
+        return _json(self, 404, {"error": "not found"})
+
+    def do_POST(self) -> None:  # noqa: N802 - BaseHTTPRequestHandler API
+        path = urlparse(self.path).path
+        try:
+            payload = _read_json(self)
+        except (ValueError, json.JSONDecodeError):
+            return _json(self, 400, {"error": "bad request"})
+
+        conn = store.thread_conn()
+        try:
+            if path == "/api/profiles":
+                return _json(self, 200, {"profile": _profile(payload)})
+
+            if path == "/api/drill":
+                name = _profile(payload)
+                exclude = payload.get("exclude")
+                drill = drills.choose(
+                    conn, name, exclude=exclude if isinstance(exclude, str) else None
+                )
+                return _json(self, 200, {"drill": drill.public()})
+
+            if path == "/api/answer":
+                name = _profile(payload)
+                drill = drills.drill_by_key(conn, str(payload.get("key", "")))
+                verdict = grading.grade(drill, str(payload.get("action", "")))
+                store.record(
+                    conn,
+                    name,
+                    drill,
+                    str(payload.get("action")),
+                    verdict.outcome,
+                    verdict.score,
+                )
+                return _json(
+                    self,
+                    200,
+                    {
+                        "verdict": verdict.public(),
+                        "coach": coach.coach(drill, verdict),
+                        "stats": store.summary(conn, name),
+                    },
+                )
+        except KeyError:
+            return _json(self, 400, {"error": "unknown drill"})
+        except ValueError as exc:
+            return _json(self, 400, {"error": str(exc)})
+
+        return _json(self, 404, {"error": "not found"})
+
+    def _serve_static(self, path: str) -> None:
+        filename, content_type = STATIC_FILES[path]
+        try:
+            body = (WEB_ROOT / filename).read_bytes()
+        except OSError:
+            return _json(self, 500, {"error": "missing ui file"})
+        self.send_response(200)
+        self.send_header("Content-Type", content_type)
+        self.send_header("Content-Length", str(len(body)))
+        self.send_header("Cache-Control", "no-store")
+        for key, value in SECURITY_HEADERS.items():
+            self.send_header(key, value)
+        self.end_headers()
+        self.wfile.write(body)
+
+
+def make_server(port: int = PORT) -> ThreadingHTTPServer:
+    """Bind the server. Split out so tests can run it on a spare port."""
+    # The Sprite proxy forwards public traffic to the VM interface, so this
+    # bind is required; nothing else on the host can reach it.
+    return ThreadingHTTPServer(("0.0.0.0", port), Handler)  # noqa: S104
+
+
+def main() -> None:
+    logging.basicConfig(
+        level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s"
+    )
+    # Warm the connector lookup off the request path so the first drill answer
+    # does not pay for the gateway round trip.
+    threading.Thread(
+        target=model.connection, kwargs={"refresh": True}, daemon=True
+    ).start()
+    threading.Thread(target=scheduler.run_forever, daemon=True).start()
+
+    server = make_server()
+    log.info("con artist listening on 0.0.0.0:%s", PORT)
+    server.serve_forever()
+
+
+if __name__ == "__main__":
+    main()

@@ -1,0 +1,38 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Con Artist</title>
+<link rel="stylesheet" href="/style.css">
+</head>
+<body>
+<main>
+  <header>
+    <h1>Con Artist</h1>
+    <span class="tag">scam drills for your family</span>
+  </header>
+
+  <div class="setup" id="setup">
+    <input id="name" placeholder="Who is being trained? e.g. Mum" maxlength="40" autocomplete="off">
+    <button class="primary" id="start">Start</button>
+  </div>
+
+  <section id="game" class="hidden">
+    <div class="score" id="score"></div>
+    <div class="msg">
+      <div class="meta">
+        <span class="sender" id="sender"></span>
+        <span class="chip" id="chip">simulated</span>
+      </div>
+      <div class="body" id="body"></div>
+    </div>
+    <div class="actions" id="actions"></div>
+    <div class="verdict hidden" id="verdict"></div>
+  </section>
+
+  <p class="hint hidden" id="nocoach">Model commentary is off. Grading is unaffected.</p>
+</main>
+<script src="/app.js"></script>
+</body>
+</html>
