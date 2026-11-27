@@ -16,6 +16,7 @@ from pathlib import Path
 from urllib.parse import parse_qs, urlparse
 
 from . import coach, drills, grading, model, scheduler, store
+from .corpus import ACTIONS
 
 PORT = int(os.environ.get("PORT", "8080"))
 WEB_ROOT = Path(__file__).resolve().parent.parent / "web"
@@ -96,6 +97,12 @@ class Handler(BaseHTTPRequestHandler):
                     "model": model.cached_name(),
                     "generated": store.variant_count(conn),
                 },
+            )
+        if path == "/api/actions":
+            return _json(
+                self,
+                200,
+                {"actions": [{"id": k, "label": v} for k, v in ACTIONS.items()]},
             )
         if path == "/api/profiles":
             return _json(

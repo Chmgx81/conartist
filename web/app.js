@@ -2,14 +2,8 @@
 // Everything the server sends is treated as text: no innerHTML anywhere, so a
 // drill body or a model-written explanation cannot inject markup.
 
-const ACTIONS = [
-  ["ignore", "Ignore it"],
-  ["report", "Report and delete"],
-  ["open_link", "Open the link"],
-  ["share_details", "Reply with details"],
-  ["pay", "Send money"],
-  ["call_back", "Call back"],
-];
+// Actions come from the server so their labels have one home: corpus.ACTIONS.
+let ACTIONS = [];
 
 const TITLES = {
   correct: "Correct",
@@ -128,6 +122,7 @@ async function answer(action) {
 $("start").onclick = async () => {
   const name = $("name").value.trim();
   if (!name) return;
+  await ready;
   const data = await api("/api/profiles", { profile: name });
   profile = data.profile;
   localStorage.setItem("conartist.profile", profile);
@@ -138,9 +133,14 @@ $("start").onclick = async () => {
   next();
 };
 
-(async () => {
+// The action list is fetched once, before the first drill is rendered.
+const ready = (async () => {
   const saved = localStorage.getItem("conartist.profile");
   if (saved) $("name").value = saved;
-  const health = await api("/healthz");
-  if (!health.coach) $("nocoach").classList.remove("hidden");
+  const [health, listed] = await Promise.all([
+    api("/healthz"),
+    api("/api/actions"),
+  ]);
+  if (!health.model) $("nocoach").classList.remove("hidden");
+  ACTIONS = listed.actions.map((a) => [a.id, a.label]);
 })();

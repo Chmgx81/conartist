@@ -52,6 +52,14 @@ def test_health_endpoint_answers(base_url):
     assert _get(f"{base_url}/healthz")["ok"] is True
 
 
+def test_action_list_matches_the_corpus(base_url):
+    from conartist.corpus import ACTIONS
+
+    listed = _get(f"{base_url}/api/actions")["actions"]
+    assert [a["id"] for a in listed] == list(ACTIONS)
+    assert [a["label"] for a in listed] == list(ACTIONS.values())
+
+
 def test_drill_response_never_contains_the_answer_key(base_url):
     _post(f"{base_url}/api/profiles", {"profile": "Mum"})
     drill = _post(f"{base_url}/api/drill", {"profile": "Mum"})["drill"]
