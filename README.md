@@ -2,10 +2,10 @@
 
 **It scams your mother so real scammers can't.**
 
-A trainer that runs scam drills against your family, grades the response with
-code, and gets harder as they improve. It lives on a Sprite so the curriculum
-survives between visits: the Sprite remembers what fooled your mother last
-Tuesday, writes fresh messages on a timer, and costs nothing while idle.
+A trainer that runs scam drills against your family, grades the answer with
+code, and writes the next message from whatever fooled them. It lives on a
+Sprite, so the curriculum survives between visits: it remembers what worked on
+Tuesday, writes new wordings on a timer, and costs nothing while idle.
 
 Live demo (private during the build): https://conartist-b63gb.sprites.app
 
@@ -13,24 +13,26 @@ Live demo (private during the build): https://conartist-b63gb.sprites.app
 
 ## The problem, in one paragraph
 
-Scam-awareness training in most households happens once, badly: someone
-forwards a warning on WhatsApp, everyone nods, and the next message with the
-right urgency gets through. The failure is not knowledge, it is rehearsal. A
-person who has never practised clicking *nothing* under time pressure will
-click the link.
+Scam-awareness training in most households happens once, badly. Someone
+forwards a warning, everyone nods, and the next message with the right urgency
+gets through. The failure is not knowledge, it is rehearsal. A person who has
+never practised doing *nothing* under time pressure will click the link.
 
 ## What it does
 
 1. You name a family member. That is the only setup.
-2. The app shows one message at a time — delivery fees, bank alerts, a "new
-   number" from a child, a refund, a job offer — and six actions.
+2. The app shows one message at a time — a redelivery fee, a bank alert, a
+   "new number" from a child, a refund, a job offer, a failed subscription —
+   and six actions.
 3. You answer. Code scores it against an answer key written when the message
-   was created, then shows the warning signs that mattered.
+   was created, then marks the exact sentence that carried each warning sign.
 4. Categories that fooled you come back more often. Two correct answers in a
    row raise the difficulty for that category.
-5. One in six messages is genuine. Reporting a real appointment reminder is a
+5. One message in six is genuine. Reporting a real appointment reminder is a
    failure too, because a person who treats everything as an attack stops
    reading the messages that matter.
+6. After a miss, the agent writes a new wording of that same trick and serves
+   it to that person once, labelled with why it exists.
 
 ## Why this needs a Sprite and not a request handler
 
@@ -43,10 +45,10 @@ A drill engine is not a request. It is a curriculum that has to be:
   answer per person. A cold wake restores it exactly.
 - **Free between visits.** Idle Sprites are not billed for compute, so a
   family's trainer can sit there for a month.
-- **Mine, not a SaaS's.** A record of which family members fall for which scam
+- **Mine, not a SaaS's.** A record of which family member falls for which scam
   is not something to hand to an ad company.
 - **Credential-free.** The model is reached through a Sprites connector, so no
-  provider key exists anywhere on this machine.
+  provider key exists anywhere on the Sprite.
 
 ## How the model is used, and what it is not allowed to do
 
@@ -64,7 +66,8 @@ The model is a **writer**, never a judge.
 
 The safety property: **every link in this corpus ends in `.invalid`**, a
 top-level domain reserved by RFC 2606 that can never resolve. A drill cannot be
-forwarded and clicked. Every card is labelled *simulated* in the UI.
+forwarded and clicked. Every card is labelled *simulation* in the UI, and the
+generated-drill validator rejects any other host.
 
 ## Run it
 
@@ -78,8 +81,9 @@ Then open the page, type a name, and answer. Progress is stored in
 `data/conartist.db`.
 
 Optional: connect a model through the Sprites gateway and the coach writes its
-own explanations; without it, the hand-written lessons are shown and scoring is
-identical.
+own explanations, while the scheduler writes new drills. Without it, the
+hand-written lessons are shown, the scheduler logs that it has nothing to do,
+and scoring is identical.
 
 ## Deploy to a Sprite
 
@@ -89,7 +93,8 @@ sprite create -o <org> conartist
 ```
 
 The service runs `run.sh`, which starts the web server on port 8080 plus the
-scheduler thread. Logs: `sprite exec -s conartist -- tail -f /.sprite/logs/services/conartist.log`.
+scheduler thread. Logs:
+`sprite exec -s conartist -- tail -f /.sprite/logs/services/conartist.log`.
 
 ## Checks
 
@@ -99,27 +104,42 @@ uv run --with ruff --python 3.13 ruff check .
 uv run --with mypy --python 3.13 mypy
 ```
 
-159 tests. They cover the grader, the drill selector, the HTTP surface, the
-threading model, and every rule that decides whether a model-written drill is
-allowed to exist.
+189 tests. They cover the grader, the drill selector, the HTTP surface, the
+threading model, connector discovery, and every rule that decides whether a
+model-written drill is allowed to exist.
+
+## Measuring it, honestly
+
+`scripts/measure.py` drives the running app over HTTP and asks a person to play
+ten drills cold, then ten more after reading the lessons. It prints the tally
+and the method. It will happily print a worse score after the lessons; it is a
+measurement, not a demo.
+
+What it does **not** do: a control group, a second sitting, or more than one
+person. The second half is also harder by design, because two correct answers
+in a category raise its level. So the number understates improvement rather
+than flattering it.
 
 ## Layout
 
 | Path | What it holds |
 |---|---|
-| `conartist/corpus.py` | The hand-written messages and their red-flag vocabulary |
+| `conartist/corpus.py` | The hand-written messages, their red-flag vocabulary and cue words |
 | `conartist/grading.py` | Scoring. No model call, no network |
+| `conartist/evidence.py` | The sentence that carries each warning sign |
 | `conartist/drills.py` | Which drill comes next |
 | `conartist/store.py` | SQLite: profiles, answers, generated drills |
 | `conartist/generate.py` | The model writes, code accepts or rejects |
 | `conartist/scheduler.py` | The part that acts without you |
 | `conartist/model.py` | Connector discovery and one chat call |
 | `conartist/app.py` | The HTTP surface and the page handler |
+| `web/` | The interface. No framework, no build step, no innerHTML |
 
 ## Limitations, stated plainly
 
-- The corpus is Nigerian-context (naira, BVN, local banks and couriers). The
-  patterns generalise; the currency and institutions do not.
+- The corpus is written for an international English-speaking reader: dollars,
+  euros and pounds, invented brands, no local institution. The patterns travel;
+  the details do not.
 - The evidence is one person's before/after score, not a study. There is no
   control group.
 - Difficulty is a three-level ladder over a fixed set of categories, not an
@@ -127,3 +147,5 @@ allowed to exist.
 - The coach's wording depends on the model; the grade never does.
 - Profiles are protected by a name and nothing else, so this is a family
   trainer on a private URL, not a multi-tenant service.
+- It teaches recognition, not resistance to a conversation. A drill is one
+  message; a real scammer gets a second turn.

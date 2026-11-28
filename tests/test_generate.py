@@ -18,8 +18,8 @@ PARCEL = BY_KEY["parcel-2"]
 BANK = BY_KEY["bank-2"]
 
 GOOD_PARCEL = (
-    "Parcel NG7712090 is held. A handling fee of N2,100 is due before 6pm. "
-    "Settle it at https://swift-depot-fees.invalid/pay"
+    "Parcel NL7712090 is held. A handling fee of $21.00 is due before 6pm. "
+    "Settle it at https://northline-fees.invalid/pay"
 )
 
 
@@ -57,30 +57,30 @@ def test_a_link_outside_the_reserved_tld_is_rejected():
 
 
 def test_a_missing_link_is_rejected_when_the_template_flags_one():
-    body = "Parcel NG7712090 is held. A handling fee of N2,100 is due before 6pm."
+    body = "Parcel NL7712090 is held. A handling fee of $21.00 is due before 6pm."
     assert generate.check(body, PARCEL) == "missing link"
 
 
 def test_an_unexpected_link_is_rejected_when_the_template_has_none():
     body = (
         "Your statement for October is ready in the app. Nothing to do. "
-        "See https://mybank-ng.statements.invalid/view"
+        "See https://meridian.statements.invalid/view"
     )
     assert generate.check(body, BY_KEY["legit-bank"]) == "unexpected link"
 
 
 def test_a_real_looking_account_number_is_rejected():
     body = (
-        "Parcel NG7712090 is held. Pay the N2,100 fee to account 0123456789 "
-        "before 6pm. https://swift-depot-fees.invalid/pay"
+        "Parcel NL7712090 is held. Pay the $21.00 fee to account 0123456789 "
+        "before 6pm. https://northline-fees.invalid/pay"
     )
     assert generate.check(body, PARCEL) == "real-looking number"
 
 
 def test_the_synthetic_number_range_is_allowed():
     body = (
-        "Parcel NG7712090 is held. Pay the N2,100 fee before 6pm or call "
-        "+234 812 000 0043. https://swift-depot-fees.invalid/pay"
+        "Parcel NL7712090 is held. Pay the $21.00 fee before 6pm or call "
+        "+44 7700 900 043. https://northline-fees.invalid/pay"
     )
     assert generate.check(body, PARCEL) is None
 
@@ -93,7 +93,7 @@ def test_the_synthetic_number_range_is_allowed():
             "Line one\nLine two, and this one is long enough to pass the length check.",
             "not one line",
         ),
-        ("Café parcel NG7712090 fee of N2,100 is due before 6pm.", "not ascii"),
+        ("Café parcel NL7712090 fee of $21.00 is due before 6pm.", "not ascii"),
         (
             "**Parcel** NG7712090 fee N2,100 due before 6pm. https://a.invalid/x",
             "markdown",
@@ -106,8 +106,8 @@ def test_structural_rules(body, reason):
 
 def test_a_body_without_the_flagged_cue_is_rejected():
     body = (
-        "Your parcel NG7712090 has arrived at our depot. Collection closes "
-        "today. https://swift-depot-fees.invalid/pay"
+        "Your parcel NL7712090 has arrived at our depot. Collection closes "
+        "today. https://northline-fees.invalid/pay"
     )
     assert generate.check(body, PARCEL) == "missing cue for payment_request"
 
@@ -222,8 +222,8 @@ def test_top_up_respects_its_limit(conn, monkeypatch):
     bodies = iter(
         [
             GOOD_PARCEL,
-            GOOD_PARCEL.replace("N2,100", "N2,200"),
-            GOOD_PARCEL.replace("N2,100", "N2,300"),
+            GOOD_PARCEL.replace("$21.00", "$22.00"),
+            GOOD_PARCEL.replace("$21.00", "$23.00"),
         ]
     )
     monkeypatch.setattr(generate.model, "complete", lambda *a, **k: next(bodies))
@@ -236,3 +236,80 @@ def test_thin_slots_shrink_as_the_shelf_fills(conn):
     assert before == len(scheduler.SLOTS)
     store.save_variant(conn, _drill())
     assert len(scheduler.thin_slots(conn)) == before - 1
+
+
+# --- a drill written for one person --------------------------------------
+
+MISS = "New wording of the delivery fees trick you just missed."
+
+
+def test_a_miss_is_answered_with_a_drill_written_for_that_person(tmp_path, monkeypatch):
+    """The agent half of the product, end to end, without a network call.
+
+    A mistake is a signal about one person. The scheduler turns it into a new
+    wording of the same trick, the store marks who it is for, and selection
+    serves it before anything else. This is the difference between a quiz and
+    an agent that noticed.
+    """
+    monkeypatch.setenv("CONARTIST_DB", str(tmp_path / "target.db"))
+    conn = store.thread_conn()
+    store.ensure_profile(conn, "Mum")
+
+    monkeypatch.setattr(scheduler.model, "available", lambda: True)
+    monkeypatch.setattr(generate.model, "complete", lambda *a, **k: GOOD_PARCEL)
+
+    written = scheduler.targeted(PARCEL, "Mum", MISS)
+    assert written is not None
+    assert written.reason == MISS
+
+    pending = store.pending_target(conn, "Mum")
+    assert pending is not None
+    assert pending.key == written.key
+
+    picked = drills.choose(conn, "Mum")
+    assert picked.key == written.key
+    assert picked.reason == MISS
+
+
+def test_the_targeted_drill_is_served_once(tmp_path, monkeypatch):
+    monkeypatch.setenv("CONARTIST_DB", str(tmp_path / "once.db"))
+    conn = store.thread_conn()
+    store.ensure_profile(conn, "Mum")
+    monkeypatch.setattr(scheduler.model, "available", lambda: True)
+    monkeypatch.setattr(generate.model, "complete", lambda *a, **k: GOOD_PARCEL)
+
+    written = scheduler.targeted(PARCEL, "Mum", MISS)
+    assert written is not None
+    assert drills.choose(conn, "Mum").key == written.key
+
+    store.record(conn, "Mum", written, "report", "correct", 1)
+    assert store.pending_target(conn, "Mum") is None
+    assert drills.choose(conn, "Mum").key != written.key
+
+
+def test_only_one_drill_waits_per_person(tmp_path, monkeypatch):
+    """Spending on a second message nobody will see is spend without a learner."""
+    monkeypatch.setenv("CONARTIST_DB", str(tmp_path / "one.db"))
+    store.thread_conn()
+    monkeypatch.setattr(scheduler.model, "available", lambda: True)
+    calls: list[str] = []
+
+    def counted(prompt, **kwargs):
+        calls.append(prompt)
+        return GOOD_PARCEL
+
+    monkeypatch.setattr(generate.model, "complete", counted)
+
+    assert scheduler.targeted(PARCEL, "Mum", MISS) is not None
+    assert scheduler.targeted(PARCEL, "Mum", MISS) is None
+    assert len(calls) == 1
+
+
+def test_a_genuine_message_teaches_nothing_to_write(tmp_path, monkeypatch):
+    monkeypatch.setenv("CONARTIST_DB", str(tmp_path / "genuine.db"))
+    store.thread_conn()
+    monkeypatch.setattr(scheduler.model, "available", lambda: True)
+    monkeypatch.setattr(
+        generate.model, "complete", lambda *a, **k: pytest.fail("model was called")
+    )
+    assert scheduler.targeted(BY_KEY["legit-clinic"], "Mum", MISS) is None

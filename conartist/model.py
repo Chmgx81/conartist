@@ -36,7 +36,7 @@ DISCOVERY_TTL_SECONDS = 300.0
 REQUEST_TIMEOUT = 45.0
 
 _discovered: tuple[str, str] | None = None
-_discovered_at = 0.0
+_discovered_at: float | None = None
 _fallback_model: str | None = None
 
 SYSTEM_PROMPT = (
@@ -81,7 +81,13 @@ def connection(refresh: bool = False) -> tuple[str, str] | None:
     """First usable connector and its base URL, cached for a few minutes."""
     global _discovered, _discovered_at
 
-    if not refresh and time.monotonic() - _discovered_at < DISCOVERY_TTL_SECONDS:
+    # None, not 0.0: a machine that booted seconds ago has a monotonic clock
+    # near zero, and 0.0 would read as "looked up a moment ago".
+    if (
+        not refresh
+        and _discovered_at is not None
+        and time.monotonic() - _discovered_at < DISCOVERY_TTL_SECONDS
+    ):
         return _discovered
 
     _discovered = None
@@ -115,6 +121,8 @@ def model_name() -> str:
 
 def cached_name() -> str:
     """Model id from the cached lookup only. Never touches the network."""
+    if _discovered_at is None:
+        return ""
     if time.monotonic() - _discovered_at >= DISCOVERY_TTL_SECONDS:
         return ""
     return PRIMARY_MODEL if _discovered else ""
@@ -124,7 +132,7 @@ def forget_connection() -> None:
     """Force the next call to look the connector up again."""
     global _discovered, _discovered_at, _fallback_model
     _discovered = None
-    _discovered_at = 0.0
+    _discovered_at = None
     _fallback_model = None
 
 

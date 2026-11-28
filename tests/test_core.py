@@ -11,7 +11,7 @@ import threading
 
 import pytest
 
-from conartist import drills, grading, store
+from conartist import drills, evidence, grading, store
 from conartist.corpus import ACTIONS, BY_KEY, CATEGORY_LABELS, FLAGS, VARIANTS
 
 
@@ -51,6 +51,43 @@ def test_corpus_covers_every_category_at_every_level():
         assert levels == {1, 2, 3}, f"{category} missing a difficulty level: {levels}"
 
 
+def test_every_declared_flag_has_a_quote_in_its_own_message():
+    """The evidence rail is the product. A flag with nothing to point at is a
+    lecture, so every answer key entry must have text behind it."""
+    for drill in VARIANTS:
+        for flag in drill.flags:
+            if flag == "no_flags":
+                continue
+            quote = evidence.quote(drill.body, drill.handle, flag, drill.sender)
+            assert quote, f"{drill.key}: {flag} has no evidence in its own body"
+
+
+def test_a_body_quote_is_really_in_the_body():
+    """No invented evidence: a quote from the prose must appear in the prose."""
+    identifiers = {"sender_mismatch", "unknown_sender", "authority_claim"}
+    for drill in VARIANTS:
+        for flag in drill.flags:
+            if flag in identifiers or flag == "no_flags":
+                continue
+            quote = evidence.quote(drill.body, drill.handle, flag, drill.sender)
+            assert quote in drill.body, f"{drill.key}: {flag} quotes {quote!r}"
+
+
+def test_an_identity_flag_quotes_the_address_then_the_name():
+    drill = BY_KEY["family-1"]
+    assert evidence.quote(drill.body, "+44 7700 900 221", "sender_mismatch") == (
+        "+44 7700 900 221"
+    )
+    assert evidence.quote(drill.body, "", "sender_mismatch", "Mum") == "Mum"
+
+
+def test_a_cue_matches_its_inflections_but_not_a_longer_word():
+    assert evidence.quote("The fees are due.", "", "payment_request")
+    assert not evidence.quote("I feed the cat.", "", "payment_request")
+    assert not evidence.quote("You know the way.", "", "urgency")
+    assert evidence.quote("Returns are guaranteed weekly.", "", "too_good_offer")
+
+
 def test_link_bearing_drills_flag_a_lookalike_domain():
     for drill in VARIANTS:
         if "http" in drill.body and drill.is_scam:
@@ -74,7 +111,9 @@ def test_harmful_actions_never_score(key):
     for action in ("pay", "share_details"):
         verdict = grading.grade(drill, action)
         assert verdict.score == 0
-        assert verdict.outcome == grading.HARMFUL
+        # On a genuine message the money still leaves, but the sender did not
+        # ask for it, so the verdict must not read as a scam succeeding.
+        assert verdict.outcome == (grading.HARMFUL if drill.is_scam else grading.WRONG)
 
 
 def test_reporting_a_genuine_message_is_overcautious_not_correct():

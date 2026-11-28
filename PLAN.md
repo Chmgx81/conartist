@@ -20,12 +20,16 @@ wordings on a timer. The Sprite holds the curriculum between visits.
 
 Done:
 
-- Drill corpus: 9 categories × 3 difficulty levels + 3 genuine controls, each
-  with an exact answer key.
+- Drill corpus: 8 categories × 3 difficulty levels + 5 genuine controls (63
+  drills), international in currency, names and institutions, each with an
+  exact answer key.
 - Deterministic grader, adaptive selection, SQLite persistence.
-- HTTP surface, browser UI, no dependencies, 149 tests, ruff + mypy strict.
+- Evidence rail: each warning sign quotes the sentence that carries it.
+- Targeted drills: after a miss the agent writes one new wording for that
+  person, served once and labelled with the reason.
+- HTTP surface, browser UI, no dependencies, 189 tests, ruff + mypy strict.
 - Model-written drill variants behind a code validator.
-- Scheduler that stocks thin slots on a six-hour timer.
+- Scheduler that stocks thin slots and answers misses on a six-hour timer.
 - Deployed to Sprite `conartist` (service + run.sh).
 
 Open:
@@ -41,7 +45,8 @@ Open:
 1. Connect the model, confirm one accepted generated drill and one coach reply.
 2. Play 10 drills cold, record the score, read the lessons, play 10 new ones.
 3. Record the demo against the live Sprite: one drill, one wrong answer with
-   honest feedback, one generated message, one scheduler log line, the score.
+   the quoted evidence, the targeted drill it wrote, one scheduler log line,
+   the score.
 4. Publish the repo, write the post, submit.
 
 ## Cut on purpose

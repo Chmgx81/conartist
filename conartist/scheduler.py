@@ -82,6 +82,42 @@ def top_up(
     return accepted
 
 
+# How long the agent's own writing takes is the model's business, not the
+# answer's. ``targeted`` runs on its own thread, after the grade is already on
+# screen, so a slow model delays nothing a person is waiting for.
+def targeted(drill: Drill, profile: str, reason: str) -> Drill | None:
+    """Write one new drill for one person, in the shape of the one they missed.
+
+    Returns the stored drill, or None when the model is unavailable, the
+    missed message was genuine, or the output failed validation. None of
+    those is an error: the corpus is the floor and the product never depends
+    on this working.
+    """
+    if not drill.is_scam:
+        return None
+    if not model.available():
+        return None
+
+    conn = store.thread_conn()
+    # One pending message per person. Piling up drills nobody will see is
+    # spend without a learner.
+    if store.pending_target(conn, profile) is not None:
+        return None
+
+    written = generate.from_template(drill, reason=reason)
+    if written is None:
+        log.warning(
+            "model output rejected for %s level %s", drill.category, drill.level
+        )
+        return None
+
+    if not store.save_variant(conn, written, target_profile=profile):
+        return None
+
+    log.info("wrote %s for %s: %s", written.key, profile, reason)
+    return written
+
+
 def run_forever(interval: float = DEFAULT_INTERVAL_SECONDS) -> None:
     """Keep the drill shelf stocked. Safe to start on every boot."""
     while True:

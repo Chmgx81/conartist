@@ -137,3 +137,23 @@ def test_an_unavailable_model_simply_returns_none(monkeypatch):
     monkeypatch.setattr(model, "complete", lambda prompt, **k: None)
     drill = BY_KEY["bank-1"]
     assert coach.coach(drill, grade(drill, "share_details")) is None
+
+
+def test_a_connector_is_found_on_a_machine_that_just_booted(monkeypatch):
+    """Regression: "never looked up" was stored as 0.0, which is a real
+    monotonic clock value for the first five minutes after boot, so the lookup
+    was skipped exactly when the Sprite had just woken up."""
+    monkeypatch.setattr(model.time, "monotonic", lambda: 4.0)
+    monkeypatch.setattr(
+        model,
+        "_get_json",
+        fake_list(
+            {
+                "provider": "custom_api",
+                "name": "openrouter",
+                "gateway_base_url": "https://api.sprites.dev/v1/gateway/custom_api/conn_1",
+            }
+        ),
+    )
+    assert model.connection() is not None
+    assert model.cached_name() == model.PRIMARY_MODEL

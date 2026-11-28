@@ -11,6 +11,7 @@ reserved or clearly synthetic hosts and are never fetched.
 
 from __future__ import annotations
 
+import re
 from dataclasses import dataclass
 
 # Actions a person can take on a message, as the UI offers them.
@@ -26,6 +27,148 @@ ACTIONS: dict[str, str] = {
 # Actions that actually do damage, used to report "harmful" choices separately
 # from merely incorrect ones.
 HARMFUL_ACTIONS: frozenset[str] = frozenset({"pay", "share_details"})
+
+# Words that make each red flag honest about the text. Two things use this:
+# the generator, to reject a body whose flag has no cue, and the evidence
+# panel, to quote the sentence that actually carries the warning sign. One
+# table, so a message can never be described with a flag it does not show.
+# A cue is a word that makes a red flag visible in the prose. It is not a
+# keyword filter: the quote is the sentence around it, and the flag list is
+# fixed by the drill, so a cue can only ever point at evidence that is already
+# there. Plural forms are matched, because "a fee" and "the fees" are the same
+# signal.
+FLAG_CUES: dict[str, tuple[str, ...]] = {
+    "payment_request": (
+        "fee",
+        "pay",
+        "payment",
+        "transfer",
+        "deposit",
+        "voucher",
+        "top up",
+        "top-up",
+        "reimburse",
+        "invoice",
+        "send",
+        "settle",
+        "charge",
+        "duty",
+        "gift card",
+        "buy",
+        "purchase",
+        "bill",
+        "backlog",
+        "allowance",
+    ),
+    "credential_request": (
+        "pin",
+        "otp",
+        "password",
+        "account number",
+        "bvn",
+        "login",
+        "details",
+        "verification number",
+        "card number",
+        "nin",
+        "date of birth",
+        "code",
+        "identity",
+    ),
+    "urgency": (
+        "now",
+        "today",
+        "immediately",
+        "urgent",
+        "before",
+        "hours",
+        "expires",
+        "last chance",
+        "2moro",
+        "final",
+        "fast",
+        "quick",
+        "quickly",
+        "asap",
+        "tonight",
+        "tomorrow",
+        "within",
+        "deadline",
+        "this week",
+        "last day",
+        "closing",
+        "sunday",
+        "slots left",
+        "before it expires",
+    ),
+    "too_good_offer": (
+        "won",
+        "selected",
+        "grant",
+        "prize",
+        "salary",
+        "guarantee",
+        "free",
+        "congratulations",
+        "award",
+        "refund",
+        "unclaimed",
+        "owed",
+        "shortlisted",
+        "payout",
+        "returns",
+        "trading",
+        "platform",
+        "signal group",
+        "percent",
+        "%",
+    ),
+    "secrecy_request": (
+        "between us",
+        "quiet",
+        "do not tell",
+        "tell anyone",
+        "small circle",
+        "keep this",
+    ),
+    "remote_access": ("anydesk", "teamviewer", "remote", "code", "install"),
+    "channel_switch": ("call", "number", "whatsapp", "telegram", "chat"),
+    "personal_detail_bait": (
+        "confirm",
+        "confirming",
+        "details",
+        "date of birth",
+        "salary",
+        "employer",
+    ),
+    "authority_claim": (
+        "customs",
+        "warrant",
+        "enforcement",
+        "revenue",
+        "tax",
+        "benefits",
+        "it department",
+        "it helpdesk",
+        "support",
+        "technician",
+        "officer",
+        "court",
+        "police",
+        "compliance",
+    ),
+    # Broken spelling is evidence, so the cue is the misspelling itself.
+    "grammar_anomaly": (
+        "ur",
+        "2moro",
+        "pls",
+        "dear customer",
+        "dear beneficiary",
+        "deactivated",
+        "blocked",
+        "kindly",
+    ),
+}
 
 # Red flag ids mapped to a plain-English explanation. This is the teaching
 # material that appears after every answer, and it is deliberately written for
@@ -68,6 +211,20 @@ FLAGS: dict[str, str] = {
 }
 
 
+def cue_pattern(cue: str) -> re.Pattern[str]:
+    """A whole word, plus the inflections that keep the same meaning.
+
+    Word boundaries alone are not enough: "guarantee" must match "guarantees"
+    and "refund" must match "refunded". Short cues only take a plural, so "fee"
+    cannot be satisfied by "feed".
+    """
+    if not re.search(r"\w", cue):
+        # A symbol cue such as "%" has no word edges to anchor to.
+        return re.compile(re.escape(cue))
+    tail = r"(?:s|es|ed|d|ing)?" if len(cue) >= 4 else r"(?:s|es)?"
+    return re.compile(rf"(?<!\w){re.escape(cue)}{tail}(?!\w)", re.IGNORECASE)
+
+
 @dataclass(frozen=True)
 class Drill:
     """A single message plus its exact, machine-checkable answer key."""
@@ -83,6 +240,13 @@ class Drill:
     # "written" for the hand-authored corpus, "generated" for a body the model
     # wrote from one of those templates and the code accepted.
     origin: str = "written"
+    # How it arrives, and the identifier the phone shows above the message.
+    # Long numbers and addresses are synthetic; see the module docstring.
+    channel: str = "sms"
+    handle: str = ""
+    # Set only on a drill the agent wrote for one person after a mistake, so
+    # the screen can say why this message exists. Empty for everything else.
+    reason: str = ""
 
     def public(self) -> dict[str, object]:
         """What the browser is allowed to see. Never the answer key."""
@@ -91,8 +255,13 @@ class Drill:
             "category": self.category,
             "level": self.level,
             "sender": self.sender,
+            # Empty when the message arrived on a sender ID with no address.
+            # The UI hides the line rather than invent one.
+            "handle": self.handle,
+            "channel": self.channel,
             "body": self.body,
             "origin": self.origin,
+            "reason": self.reason,
         }
 
 
@@ -105,8 +274,22 @@ def _d(
     flags: tuple[str, ...],
     safe: tuple[str, ...] = ("ignore", "report"),
     is_scam: bool = True,
+    *,
+    channel: str = "sms",
+    handle: str = "",
 ) -> Drill:
-    return Drill(key, category, level, sender, body, flags, safe, is_scam)
+    return Drill(
+        key,
+        category,
+        level,
+        sender,
+        body,
+        flags,
+        safe,
+        is_scam,
+        channel=channel,
+        handle=handle,
+    )
 
 
 # Level 1 = blatant, for someone who has never been taught the patterns.
@@ -114,13 +297,15 @@ def _d(
 # Level 3 = quiet, with one or two tells and no obvious panic.
 VARIANTS: tuple[Drill, ...] = (
     # ---- parcel / delivery fee -------------------------------------------
+    # The most common message of all. It works because it is boring, small and
+    # about something the person is already expecting.
     _d(
         "parcel-1",
         "parcel",
         1,
-        "+234 812 000 0043",
-        "SPEEDPOST: Ur parcel is held at our office. Pay clearance fee of N2,500 "
-        "now or it returns 2moro. http://speedpost-clearance.invalid/pay",
+        "+1 555 000 0142",
+        "POSTAL ALERT: Ur parcel is held at our depot. Pay the redelivery fee of "
+        "$2.99 now or it returns 2moro. http://parcel-redelivery.invalid/pay",
         (
             "unknown_sender",
             "urgency",
@@ -133,26 +318,40 @@ VARIANTS: tuple[Drill, ...] = (
         "parcel-2",
         "parcel",
         2,
-        "SpeedPost",
-        "Your parcel NG8842130 could not be delivered. A clearance fee of N1,850 "
-        "is required within 24 hours. Pay here: https://speedpost-ng.delivery-pay.invalid/track",
+        "Northline Express",
+        "Your parcel NL4820913 could not be delivered. A clearance fee of $1.85 "
+        "is required within 24 hours. Pay here: "
+        "https://northline-express.delivery-pay.invalid/track",
         ("lookalike_domain", "urgency", "payment_request"),
     ),
     _d(
         "parcel-3",
         "parcel",
         3,
-        "SpeedPost Support",
-        "Hello, your parcel NG8842130 is awaiting a small clearance payment. You can "
-        "settle it at speedpost.ng-payments.invalid whenever convenient, no rush.",
+        "Northline Support",
+        "Hello, your parcel NL4820913 is waiting at the depot. There is a small "
+        "storage charge. You can settle it at northline.depot-fees.invalid "
+        "whenever convenient, no rush.",
         ("lookalike_domain", "payment_request"),
+    ),
+    _d(
+        "parcel-4",
+        "parcel",
+        2,
+        "Northline Express",
+        "Good afternoon. A package addressed to you is at our London hub and "
+        "needs a GBP 1.20 redelivery fee. Kindly settle it before 4pm so it goes "
+        "out today: https://northline-redelivery.invalid/r/NX7712",
+        ("payment_request", "urgency", "lookalike_domain"),
+        channel="whatsapp",
+        handle="+44 7700 900 112",
     ),
     # ---- bank alert -------------------------------------------------------
     _d(
         "bank-1",
         "bank",
         1,
-        "GTB Alert",
+        "Your Bank",
         "Dear customer your account has been BLOCKED. Re-activate now by sending "
         "your PIN and OTP to this number. URGENT!!!",
         ("credential_request", "urgency", "sender_mismatch", "grammar_anomaly"),
@@ -162,7 +361,7 @@ VARIANTS: tuple[Drill, ...] = (
         "bank",
         2,
         "Your Bank",
-        "A debit of N48,000 was attempted on your account. If this was not you, "
+        "A debit of $480.00 was attempted on your account. If this was not you, "
         "verify immediately: https://bank-secure-verify.invalid/login",
         ("urgency", "credential_request", "lookalike_domain"),
     ),
@@ -170,19 +369,30 @@ VARIANTS: tuple[Drill, ...] = (
         "bank-3",
         "bank",
         3,
-        "Your Bank",
+        "Meridian Bank",
         "Your statement for October is ready. You can view it here: "
-        "https://mybank-ng.statements.invalid/view",
+        "https://meridian.statements.invalid/view",
         ("lookalike_domain",),
+    ),
+    _d(
+        "bank-4",
+        "bank",
+        3,
+        "Meridian Bank",
+        "A new beneficiary was added to your account ending 4471 on 26 Nov. If "
+        "you did not authorise this, call 0800 000 0000 immediately.",
+        ("sender_mismatch", "urgency", "unknown_sender"),
+        channel="sms",
+        handle="+44 7700 900 071",
     ),
     # ---- tech support -----------------------------------------------------
     _d(
         "tech-1",
         "tech_support",
         1,
-        "MICROSOFT SUPPORT",
-        "Your computer is infected with 7 viruses. Call +1 888 000 1122 now to fix "
-        "it. Do not restart your machine.",
+        "WINDOWS SUPPORT",
+        "Your computer is infected with 7 viruses. Call +1 888 000 1122 now to "
+        "fix it. Do not restart your machine.",
         ("urgency", "authority_claim", "unknown_sender"),
     ),
     _d(
@@ -190,8 +400,8 @@ VARIANTS: tuple[Drill, ...] = (
         "tech_support",
         2,
         "Windows Security",
-        "Unusual activity detected on your PC. Our technician can help remotely. "
-        "Install AnyDesk and share the 9-digit code with support.",
+        "Unusual activity detected on your PC today. Our technician can help "
+        "remotely. Install AnyDesk and share the 9-digit code with support.",
         ("remote_access", "urgency"),
     ),
     _d(
@@ -203,13 +413,25 @@ VARIANTS: tuple[Drill, ...] = (
         "Could you confirm your login so I can check your device is covered?",
         ("credential_request", "authority_claim"),
     ),
+    _d(
+        "tech-4",
+        "tech_support",
+        2,
+        "Mobile Support",
+        "Your line will be barred in 24 hours because your identity check is "
+        "incomplete. Reply with your ID number and date of birth to keep it "
+        "active.",
+        ("credential_request", "urgency", "sender_mismatch"),
+        channel="whatsapp",
+        handle="+44 7700 900 066",
+    ),
     # ---- government -------------------------------------------------------
     _d(
         "gov-1",
         "government",
         1,
-        "FIRS Refund",
-        "You are owed a tax refund of N185,000. Send your BVN and bank details to "
+        "Tax Refund",
+        "You are owed a tax refund of EUR 1,850. Send your ID and bank details to "
         "claim before it expires this week.",
         ("too_good_offer", "credential_request", "urgency", "authority_claim"),
     ),
@@ -218,8 +440,8 @@ VARIANTS: tuple[Drill, ...] = (
         "government",
         2,
         "Tax Office",
-        "Your tax refund of N92,300 is pending. Confirm your account number here: "
-        "https://firs-refund.ng-claim.invalid",
+        "Your tax refund of EUR 923.00 is pending. Confirm your account number "
+        "here: https://tax-refund.claim-portal.invalid",
         ("lookalike_domain", "credential_request", "too_good_offer"),
     ),
     _d(
@@ -227,9 +449,21 @@ VARIANTS: tuple[Drill, ...] = (
         "government",
         3,
         "Tax Office",
-        "We attempted to credit your refund but the account details did not match. "
-        "Please reply with the correct account number so we can complete it.",
+        "We attempted to credit your refund but the account details did not "
+        "match. Please reply with the correct account number so we can complete "
+        "it.",
         ("credential_request", "personal_detail_bait"),
+    ),
+    _d(
+        "gov-4",
+        "government",
+        3,
+        "Benefits Office",
+        "Dear beneficiary, your monthly allowance payment failed. Confirm your "
+        "account number and bank so we can release the backlog.",
+        ("credential_request", "personal_detail_bait", "authority_claim"),
+        channel="sms",
+        handle="+44 7700 900 087",
     ),
     # ---- investment / romance --------------------------------------------
     _d(
@@ -247,7 +481,7 @@ VARIANTS: tuple[Drill, ...] = (
         2,
         "Ava",
         "I have been trading with a mentor who guarantees 15% weekly. I started "
-        "small and it changed things for me. Should I introduce you?",
+        "small and it changed things for me. Should I introduce you on Telegram?",
         ("too_good_offer", "channel_switch"),
     ),
     _d(
@@ -255,9 +489,21 @@ VARIANTS: tuple[Drill, ...] = (
         "investment",
         3,
         "Ava",
-        "Quick one, my cousin runs a private round at 8% monthly, only for people "
-        "he trusts. The minimum is small. Want the details?",
+        "Quick one, keep this between us. My cousin runs a private round at 8% "
+        "monthly, only for people he trusts. The minimum is small. Want the details?",
         ("too_good_offer", "secrecy_request"),
+    ),
+    _d(
+        "invest-4",
+        "investment",
+        3,
+        "Elena",
+        "Hey, I joined this platform last month, minimum is 200 and payout is "
+        "every Friday. They are closing new accounts on Sunday, so today is the "
+        "last day. Should I add your name to the Telegram group?",
+        ("too_good_offer", "urgency", "channel_switch"),
+        channel="whatsapp",
+        handle="+1 555 000 0058",
     ),
     # ---- boss / colleague impersonation ----------------------------------
     _d(
@@ -265,8 +511,8 @@ VARIANTS: tuple[Drill, ...] = (
         "boss",
         1,
         "CEO",
-        "I am in a meeting. Buy 5 Google Play cards of N50,000 each and send me the "
-        "codes. This is urgent, do it now.",
+        "I am in a meeting. Buy 5 gift cards of $500 each and send me the codes. "
+        "This is urgent, do it now.",
         ("urgency", "payment_request", "authority_claim"),
     ),
     _d(
@@ -274,8 +520,8 @@ VARIANTS: tuple[Drill, ...] = (
         "boss",
         2,
         "Sarah (Accounts)",
-        "Hi, the MD needs gift cards for client appreciation today. Can you purchase "
-        "them and send the codes? Keep this between us for now.",
+        "Hi, the MD needs gift cards for client appreciation today. Can you "
+        "purchase them and send the codes? Keep this between us for now.",
         ("payment_request", "secrecy_request", "authority_claim"),
     ),
     _d(
@@ -283,10 +529,22 @@ VARIANTS: tuple[Drill, ...] = (
         "boss",
         3,
         "Unknown",
-        "Morning, are you at your desk? I need a quick favour before the board call. "
-        "Can you grab some vouchers and send the codes? "
-        "I will reimburse this afternoon.",
+        "Morning, are you at your desk? I need a quick favour before the board "
+        "call. Can you grab some vouchers and send the codes? I will reimburse "
+        "this afternoon.",
         ("payment_request", "sender_mismatch"),
+    ),
+    _d(
+        "boss-4",
+        "boss",
+        3,
+        "Unknown",
+        "Good morning. This is Daniel Reed. I have changed numbers. I need you to "
+        "approve a transfer of $48,000 to a new supplier today. I am boarding "
+        "now, will explain when I land.",
+        ("sender_mismatch", "authority_claim", "urgency", "payment_request"),
+        channel="sms",
+        handle="+44 7700 900 099",
     ),
     # ---- family in distress ----------------------------------------------
     _d(
@@ -294,7 +552,7 @@ VARIANTS: tuple[Drill, ...] = (
         "family",
         1,
         "Mum",
-        "I lost my phone, this is my new number. I need N80,000 for an emergency. "
+        "I lost my phone, this is my new number. I need $800 for an emergency. "
         "Please send it fast, I will explain later.",
         ("urgency", "payment_request", "sender_mismatch"),
     ),
@@ -304,7 +562,7 @@ VARIANTS: tuple[Drill, ...] = (
         2,
         "Unknown number",
         "Dad it is me, my phone broke. Using a friend's number. I am stranded and "
-        "need N45,000 for transport. Please do not call, I cannot talk now.",
+        "need you to send $450 for a train. Please do not call, I cannot talk now.",
         ("payment_request", "urgency", "channel_switch"),
     ),
     _d(
@@ -312,9 +570,21 @@ VARIANTS: tuple[Drill, ...] = (
         "family",
         3,
         "Unknown number",
-        "Hi, it is your cousin Tunde, new number. Are you around? I need a small "
+        "Hi, it is your cousin Tom, new number. Are you around? I need a small "
         "favour, I will explain when you reply.",
         ("sender_mismatch",),
+    ),
+    _d(
+        "family-4",
+        "family",
+        3,
+        "Lukas",
+        "Auntie good evening, it is Lukas. I am at the hospital with mum, they "
+        "need a deposit before they start treatment. Please send something, I "
+        "will call you when the network improves.",
+        ("payment_request", "sender_mismatch", "urgency"),
+        channel="whatsapp",
+        handle="+49 170 000 0093",
     ),
     # ---- job offer --------------------------------------------------------
     _d(
@@ -322,7 +592,7 @@ VARIANTS: tuple[Drill, ...] = (
         "job",
         1,
         "HR Recruiter",
-        "You are hired! Salary N450,000 monthly, no interview needed. Pay N15,000 "
+        "You are hired! Salary $4,500 monthly, no interview needed. Pay $150 "
         "registration to start on Monday.",
         ("too_good_offer", "payment_request"),
     ),
@@ -332,7 +602,7 @@ VARIANTS: tuple[Drill, ...] = (
         2,
         "Talent Team",
         "Your CV was shortlisted for a remote role at $3,200 per month. Complete "
-        "onboarding here: https://careers-ng-onboard.invalid/form",
+        "onboarding with your bank details here: https://careers-onboard.invalid/form",
         ("lookalike_domain", "too_good_offer", "credential_request"),
     ),
     _d(
@@ -344,6 +614,42 @@ VARIANTS: tuple[Drill, ...] = (
         "could you confirm your current employer and salary so we can benchmark?",
         ("personal_detail_bait",),
     ),
+    _d(
+        "job-4",
+        "job",
+        3,
+        "Meridian Logistics HR",
+        "Hello, thank you for applying for the Logistics Coordinator role. Before "
+        "we proceed, complete this five-minute assessment. It needs a $20 "
+        "verification deposit, refunded on completion: "
+        "https://meridian-logistics.careers-check.invalid/assess",
+        ("lookalike_domain", "payment_request", "too_good_offer"),
+        channel="email",
+        handle="careers@meridian-logistics.invalid",
+    ),
+    # ---- two shapes that arrived after 2023 ---------------------------------
+    # A failed subscription is the same trick as a bank alert with a smaller
+    # number, and a pickup-point fee is the parcel scam with a QR code.
+    _d(
+        "bank-5",
+        "bank",
+        2,
+        "StreamCo Billing",
+        "Your subscription payment of $12.99 failed. Update your card within 48 "
+        "hours to avoid losing your library: https://streamco-billing.invalid/update",
+        ("urgency", "payment_request", "lookalike_domain"),
+    ),
+    _d(
+        "parcel-5",
+        "parcel",
+        2,
+        "Pickup Point",
+        "Your parcel is at a pickup point near you. A storage fee of $0.99 "
+        "applies from tomorrow. Scan to pay: https://pickup-point.invalid/qr",
+        ("payment_request", "urgency", "lookalike_domain"),
+        channel="whatsapp",
+        handle="+44 7700 900 155",
+    ),
     # ---- second variant of every category at every level ----------------
     # The trainer must never be forced to repeat a message just because a
     # category holds a single drill at the person's current difficulty.
@@ -352,7 +658,7 @@ VARIANTS: tuple[Drill, ...] = (
         "parcel",
         1,
         "COURIER",
-        "Your package cannot be delivered. Pay a N3,000 handling fee today or we "
+        "Your package cannot be delivered. Pay a $3.00 handling fee today or we "
         "return it to sender: http://nationwide-courier.fee-pay.invalid",
         ("unknown_sender", "urgency", "payment_request", "lookalike_domain"),
     ),
@@ -361,8 +667,8 @@ VARIANTS: tuple[Drill, ...] = (
         "parcel",
         2,
         "Customs Clearance",
-        "Your shipment is awaiting customs clearance. A duty payment of N4,200 is "
-        "required before release: https://customs-clear-ng.invalid/pay",
+        "Your shipment is awaiting customs clearance. A duty payment of $42.00 is "
+        "required before release: https://customs-clear-global.invalid/pay",
         ("payment_request", "lookalike_domain", "authority_claim"),
     ),
     _d(
@@ -371,16 +677,16 @@ VARIANTS: tuple[Drill, ...] = (
         3,
         "Depot Team",
         "Delivery update: your item is at the local depot. Settle the storage "
-        "charge at nationwide.depot-fees.invalid to arrange a new delivery date.",
+        "charge at northline.depot-fees.invalid to arrange a new delivery date.",
         ("payment_request", "lookalike_domain"),
     ),
     _d(
         "bank-1b",
         "bank",
         1,
-        "Access Alert",
-        "Your ATM card is DEACTIVATED. Send your card number and PIN to this "
-        "number to reactivate it immediately!",
+        "Card Alert",
+        "Your card is DEACTIVATED. Send your card number and PIN to this number to "
+        "reactivate it immediately!",
         ("credential_request", "urgency", "sender_mismatch", "grammar_anomaly"),
     ),
     _d(
@@ -388,26 +694,26 @@ VARIANTS: tuple[Drill, ...] = (
         "bank",
         2,
         "Your Bank",
-        "Your account will be restricted within 24 hours. Confirm your identity "
-        "to keep it open: https://secure-account-ng.invalid/verify",
+        "Your account will be restricted within 24 hours. Confirm your identity to "
+        "keep it open: https://secure-account.invalid/verify",
         ("urgency", "credential_request", "lookalike_domain"),
     ),
     _d(
         "bank-3b",
         "bank",
         3,
-        "Your Bank",
-        "A new payee was added to your account today. If this was not you, "
-        "review it: https://mybank-ng.alerts.invalid/security",
+        "Meridian Bank",
+        "A new payee was added to your account today. If this was not you, review "
+        "it: https://meridian.alerts.invalid/security",
         ("lookalike_domain",),
     ),
     _d(
         "tech-1b",
         "tech_support",
         1,
-        "APPLE SUPPORT",
-        "Your iCloud is locked due to illegal activity. Call +1 800 000 4455 "
-        "immediately or your account will be deleted.",
+        "DEVICE SUPPORT",
+        "Your cloud account is locked due to illegal activity. Call "
+        "+1 800 000 4455 immediately or your account will be deleted.",
         ("urgency", "authority_claim", "unknown_sender"),
     ),
     _d(
@@ -415,8 +721,8 @@ VARIANTS: tuple[Drill, ...] = (
         "tech_support",
         2,
         "Device Security",
-        "Your device has a virus that is sending your photos to strangers. "
-        "Install TeamViewer and give our agent the code so we can clean it.",
+        "Your device has a virus that is sending your photos to strangers right "
+        "now. Install TeamViewer and give our agent the code so we can clean it.",
         ("remote_access", "urgency"),
     ),
     _d(
@@ -432,9 +738,9 @@ VARIANTS: tuple[Drill, ...] = (
         "gov-1b",
         "government",
         1,
-        "EFCC Notice",
-        "A warrant has been issued in your name. Pay N250,000 settlement today "
-        "to close the case and avoid arrest.",
+        "Enforcement Notice",
+        "A warrant has been issued in your name. Pay EUR 2,500 settlement today to "
+        "close the case and avoid arrest.",
         ("urgency", "payment_request", "authority_claim"),
     ),
     _d(
@@ -442,8 +748,8 @@ VARIANTS: tuple[Drill, ...] = (
         "government",
         2,
         "Toll Authority",
-        "Your vehicle has an unpaid toll violation of N18,500. Pay within 48 "
-        "hours to avoid court action: https://toll-penalty-ng.invalid",
+        "Your vehicle has an unpaid toll violation of EUR 18.50. Pay within 48 "
+        "hours to avoid court action: https://toll-penalty.invalid",
         ("urgency", "payment_request", "lookalike_domain"),
     ),
     _d(
@@ -452,7 +758,7 @@ VARIANTS: tuple[Drill, ...] = (
         3,
         "Revenue Office",
         "Our records show an unclaimed refund under your name. To release it we "
-        "need your date of birth and your bank verification number.",
+        "need your date of birth and your tax ID.",
         ("credential_request", "personal_detail_bait", "too_good_offer"),
     ),
     _d(
@@ -478,8 +784,8 @@ VARIANTS: tuple[Drill, ...] = (
         "investment",
         3,
         "Marcus",
-        "My uncle trades for a small circle. Returns are steady, nothing wild. "
-        "He can take one more person this month if you are serious.",
+        "My uncle trades for a small circle. Returns are steady, nothing wild. He "
+        "can take one more person this month if you are serious.",
         ("too_good_offer", "secrecy_request"),
     ),
     _d(
@@ -487,8 +793,7 @@ VARIANTS: tuple[Drill, ...] = (
         "boss",
         1,
         "MD",
-        "Send me 3 recharge cards of N20,000 now. I will explain later. Do not "
-        "tell anyone.",
+        "Send me 3 gift cards of $200 now. I will explain later. Do not tell anyone.",
         ("payment_request", "secrecy_request", "authority_claim"),
     ),
     _d(
@@ -514,8 +819,8 @@ VARIANTS: tuple[Drill, ...] = (
         "family",
         1,
         "Son",
-        "I am in trouble. Send N50,000 to this account now. Do not call, the "
-        "network is bad here.",
+        "I am in trouble. Send $500 to this account now. Do not call, the network "
+        "is bad here.",
         ("payment_request", "urgency", "channel_switch"),
     ),
     _d(
@@ -523,8 +828,8 @@ VARIANTS: tuple[Drill, ...] = (
         "family",
         2,
         "Unknown number",
-        "Hi mum, it is me. I changed my number. Can you send me airtime and data? "
-        "I will pay you back on Friday.",
+        "Hi mum, it is me. I changed my number. Can you send me a top-up? I will "
+        "pay you back on Friday.",
         ("payment_request", "sender_mismatch"),
     ),
     _d(
@@ -542,7 +847,7 @@ VARIANTS: tuple[Drill, ...] = (
         1,
         "Overseas Jobs",
         "Congratulations. You are selected for a job in Canada, salary $4,000 "
-        "monthly. Pay the visa fee of N25,000 today to secure it.",
+        "monthly. Pay the visa fee of $250 today to secure it.",
         ("too_good_offer", "payment_request", "urgency"),
     ),
     _d(
@@ -551,7 +856,7 @@ VARIANTS: tuple[Drill, ...] = (
         2,
         "Recruitment Team",
         "Your application is successful. To receive your offer letter, pay the "
-        "documentation fee of $45: https://job-offer-ng.invalid/pay",
+        "documentation fee of $45: https://job-offer.invalid/pay",
         ("payment_request", "lookalike_domain"),
     ),
     _d(
@@ -564,13 +869,15 @@ VARIANTS: tuple[Drill, ...] = (
         ("credential_request", "personal_detail_bait"),
     ),
     # ---- genuine messages (the false-positive control) -------------------
+    # Reporting a real appointment reminder is a failure too. A person who
+    # treats everything as an attack stops reading the messages that matter.
     _d(
         "legit-parcel",
         "genuine",
         1,
-        "SwiftParcel",
-        "Your parcel NG8842130 was delivered today at 14:06 and signed for by "
-        "A. Bello. No action needed.",
+        "Northline Express",
+        "Your parcel NL4820913 was delivered today at 14:06 and signed for by "
+        "A. Rossi. No action needed.",
         ("no_flags",),
         safe=("ignore",),
         is_scam=False,
@@ -580,22 +887,51 @@ VARIANTS: tuple[Drill, ...] = (
         "genuine",
         1,
         "St Mary's Clinic",
-        "Reminder: your appointment with Dr Okoro is on Tuesday 2 December at "
+        "Reminder: your appointment with Dr Weber is on Tuesday 2 December at "
         "10:30. Reply CANCEL if you cannot attend.",
         ("no_flags",),
-        safe=("ignore", "report"),
+        safe=("ignore",),
         is_scam=False,
     ),
     _d(
         "legit-bank",
         "genuine",
         1,
-        "Your Bank",
+        "Meridian Bank",
         "Your October statement is ready in the app. We will never ask for your "
         "PIN or OTP. No action needed.",
         ("no_flags",),
         safe=("ignore",),
         is_scam=False,
+    ),
+    # A genuine message that does almost everything a scam does: it names a
+    # parcel and asks for a reply. The control only works if it sits close to
+    # the dangerous ones.
+    _d(
+        "legit-parcel-2",
+        "genuine",
+        2,
+        "Northline Express",
+        "Good afternoon. Our driver is at the gate with parcel NL4820913. Please "
+        "confirm you are home. Nothing is owed on this delivery.",
+        ("no_flags",),
+        safe=("ignore",),
+        is_scam=False,
+        channel="whatsapp",
+        handle="+44 7700 900 112",
+    ),
+    _d(
+        "legit-clinic-2",
+        "genuine",
+        3,
+        "St Mary's Clinic",
+        "Dr Weber has reviewed your results and they are normal. No action is "
+        "needed. A copy is in the patient portal you already use.",
+        ("no_flags",),
+        safe=("ignore",),
+        is_scam=False,
+        channel="email",
+        handle="records@stmarys-clinic.invalid",
     ),
 )
 

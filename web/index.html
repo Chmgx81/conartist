@@ -3,36 +3,120 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Con Artist</title>
+<title>Con Artist — scam rehearsal</title>
+<meta name="description" content="A personal agent that runs scam drills against your family, grades the answer with code, and writes new messages from their mistakes.">
+<link rel="icon" href="/mark.svg" type="image/svg+xml">
 <link rel="stylesheet" href="/style.css">
 </head>
 <body>
-<main>
-  <header>
-    <h1>Con Artist</h1>
-    <span class="tag">scam drills for your family</span>
-  </header>
 
-  <div class="setup" id="setup">
-    <input id="name" placeholder="Who is being trained? e.g. Mum" maxlength="40" autocomplete="off">
-    <button class="primary" id="start">Start</button>
-  </div>
+<header class="top">
+  <a class="brand" href="/">
+    <svg class="mark" viewBox="0 0 24 24" aria-hidden="true">
+      <path d="M3.6 6.2A2.6 2.6 0 0 1 6.2 3.6h11.6a2.6 2.6 0 0 1 2.6 2.6v8.1a2.6 2.6 0 0 1-2.6 2.6h-5.9l-4.6 3.4a1 1 0 0 1-1.6-.8v-2.6h-1.5a2.6 2.6 0 0 1-2.6-2.6z"/>
+      <path d="M13.9 7.8v3.4a2.6 2.6 0 0 1-5.2 0"/>
+      <path d="M13.9 7.8h-2"/>
+    </svg>
+    <span class="wordmark">Con&nbsp;Artist</span>
+  </a>
+  <span class="tagline">scam rehearsal for the people you love</span>
+  <span class="status" id="status">
+    <span class="dot" id="dot"></span>
+    <span id="statusText">checking agent</span>
+  </span>
+</header>
 
-  <section id="game" class="hidden">
-    <div class="score" id="score"></div>
-    <div class="msg">
-      <div class="meta">
-        <span class="sender" id="sender"></span>
-        <span class="chip" id="chip">simulated</span>
+<main class="grid">
+
+  <section class="left" aria-label="The message">
+    <div class="phone" id="phone">
+      <div class="screen">
+        <div class="statusbar">
+          <span class="clock" id="clock">9:41</span>
+          <span class="carrier">SIMULATION</span>
+          <span class="bars" aria-hidden="true"><i></i><i></i><i></i></span>
+        </div>
+
+        <div class="chathead">
+          <span class="back" aria-hidden="true">‹</span>
+          <span class="avatar" id="avatar">··</span>
+          <span class="who">
+            <b id="sender">Waiting</b>
+            <span id="handle">no message yet</span>
+          </span>
+          <span class="channel" id="channel">SMS</span>
+        </div>
+
+        <div class="thread" id="thread">
+          <div class="daymark"><span id="daymark">Today</span></div>
+          <div class="bubble" id="bubble">
+            <span class="fwd" id="fwd">Forwarded</span>
+            <p class="body" id="body">Nothing loaded yet.</p>
+            <span class="stamp"><span id="msgtime">9:41</span> <span class="sep">·</span> drill</span>
+          </div>
+          <p class="why hidden" id="why"></p>
+        </div>
+
+        <div class="composer" id="composer">
+          <span id="composerText">Choose a reply on the right</span>
+        </div>
       </div>
-      <div class="body" id="body"></div>
     </div>
-    <div class="actions" id="actions"></div>
-    <div class="verdict hidden" id="verdict"></div>
+
+    <p class="footnote">
+      Every address here ends in <code>.invalid</code>. It cannot resolve, so a
+      drill can never be forwarded and clicked.
+    </p>
   </section>
 
-  <p class="hint hidden" id="nocoach">Model commentary is off. Grading is unaffected.</p>
+  <section class="rail" aria-live="polite">
+
+    <div id="setup">
+      <p class="eyebrow">01 — who is training</p>
+      <h1 class="display">A message arrives.<br>You answer for them.</h1>
+      <p class="lede">
+        Con Artist drills one person you care about against the scams that
+        actually arrive on a phone. Code grades the answer. The agent writes the
+        next message from whatever fooled them.
+      </p>
+
+      <form class="start" id="startForm" autocomplete="off">
+        <label class="sr" for="name">Name of the person training</label>
+        <input id="name" maxlength="40" placeholder="Their name, e.g. Mum" spellcheck="false">
+        <button class="primary" id="start" type="submit">Begin a drill</button>
+      </form>
+
+      <ul class="facts">
+        <li><b>Graded by code, not by a model.</b> The answer key is written with the message, so a slow or wrong model cannot change a score.</li>
+        <li><b>Written by an agent.</b> It wakes on a timer, finds thin categories, and writes new wordings a validator accepts or throws away.</li>
+        <li><b>Honest about the safe ones.</b> One message in six is genuine. Reporting a real appointment is a miss.</li>
+      </ul>
+    </div>
+
+    <div id="run" class="hidden">
+      <div id="ask">
+        <p class="eyebrow" id="askEyebrow">02 — your move</p>
+        <h2 class="question" id="question">What would you do?</h2>
+        <div class="actions" id="actions"></div>
+        <p class="fine" id="fine">Answer as the person you named. There is no timer.</p>
+      </div>
+
+      <div id="verdict" class="verdict hidden"></div>
+
+      <div class="progress" id="progress"></div>
+    </div>
+
+  </section>
 </main>
+
+<footer class="foot">
+  <span>Con Artist</span>
+  <span class="sep">/</span>
+  <span>runs on a Fly.io Sprite</span>
+  <span class="sep">/</span>
+  <span>grades with code, writes with a connector</span>
+</footer>
+
 <script src="/app.js"></script>
 </body>
 </html>

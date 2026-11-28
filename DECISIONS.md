@@ -58,3 +58,37 @@ recorded demo until the link is opened at submission time. Revisit at submission
 A judge must reach a graded answer in under 20 seconds. Anything that asks them
 to sign up, confirm an email, or configure a person first is a demo that dies at
 the fold.
+
+## D8 — The corpus is international, not local (2026-11-28)
+
+First draft was written for a Nigerian reader: naira amounts, local banks. That
+would have made the product look like a personal tool and halved the audience a
+judge can picture using it. Rewritten around dollars, euros and pounds, invented
+brands (Northline Express, Meridian Bank, St Mary's Clinic), and international
+names and numbers. The patterns are what travel — a redelivery fee, a "new
+number" from a child, a refund that needs a card — so the details are the only
+thing that had to change. Handles use reserved `000` blocks and fictional
+country-appropriate numbers, so no drill points at a real subscriber.
+
+## D9 — A miss earns one drill written for that person (2026-11-28)
+
+The scheduler already wrote new wordings on a timer. The stronger signal is the
+answer: a miss is evidence about one learner. After a wrong or harmful answer the
+agent writes one new wording of the same category and level, the store marks it
+`target_drill` with the `reason`, and selection serves it before anything else,
+exactly once.
+
+Bounds, because this spends money: only one targeted drill waits per person, only
+scams trigger it (a genuine message teaches nothing to write), and the write runs
+on a background thread so the grade is never delayed. If the model is not
+available, nothing is promised and nothing is spent — the UI badge only appears
+when a connector was already known.
+
+## D10 — No multi-turn scammer mode (2026-11-28)
+
+Tempting, and wrong for this entry. A conversational scammer would move the
+product into an open-ended chat demo where the grade becomes a judgement call and
+the model's text becomes the product. The centrepiece stays a deterministic
+action against a fixed answer key. Realism is bought in the message craft and the
+presentation instead: a phone frame, the sender's address, a timestamp, and an
+evidence rail that quotes the sentence rather than summarising it.

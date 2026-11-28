@@ -16,7 +16,7 @@ from pathlib import Path
 from urllib.parse import parse_qs, urlparse
 
 from . import coach, drills, grading, model, scheduler, store
-from .corpus import ACTIONS
+from .corpus import ACTIONS, BY_KEY, CATEGORY_LABELS, Drill
 
 PORT = int(os.environ.get("PORT", "8080"))
 WEB_ROOT = Path(__file__).resolve().parent.parent / "web"
@@ -30,7 +30,12 @@ STATIC_FILES: dict[str, tuple[str, str]] = {
     "/index.html": ("index.html", "text/html; charset=utf-8"),
     "/app.js": ("app.js", "text/javascript; charset=utf-8"),
     "/style.css": ("style.css", "text/css; charset=utf-8"),
+    "/mark.svg": ("mark.svg", "image/svg+xml"),
 }
+
+# The message the landing page shows before anyone has typed a name. It is a
+# real corpus drill, so what a visitor sees is exactly what a drill is.
+SAMPLE_KEY = "parcel-2"
 
 SECURITY_HEADERS = {
     "X-Content-Type-Options": "nosniff",
@@ -68,12 +73,48 @@ def _read_json(handler: BaseHTTPRequestHandler) -> dict[str, object]:
     return payload
 
 
+def _summary(conn: object, profile: str) -> dict[str, object]:
+    """The scoreboard, plus the difficulty the person has reached.
+
+    Level is a selection rule (``drills.level_for``), so it is computed here
+    rather than stored twice. The browser only draws it.
+    """
+    data = store.summary(conn, profile)  # type: ignore[arg-type]
+    stats = store.category_stats(conn, profile)  # type: ignore[arg-type]
+    data["levels"] = {
+        category: drills.level_for(stat.streak) for category, stat in stats.items()
+    }
+    return data
+
+
 def _profile(payload: dict[str, object]) -> str:
     name = str(payload.get("profile", "")).strip()
     if not NAME_RE.match(name):
         raise ValueError("profile name must be 1-40 letters, digits or . _ - '")
     store.ensure_profile(store.thread_conn(), name)
     return name
+
+
+def _maybe_write(drill: Drill, profile: str, outcome: str) -> bool:
+    """Start a targeted drill in the background. True when one is on its way.
+
+    Only a miss triggers this. A correct answer needs no new message, and a
+    genuine message has no trick to re-word.
+    """
+    if outcome not in ("harmful", "wrong") or not drill.is_scam:
+        return False
+
+    label = CATEGORY_LABELS.get(drill.category, drill.category).lower()
+    reason = f"New wording of the {label} trick you just missed."
+    # Nothing on the request path may wait for the model. ``targeted`` asks the
+    # connector itself, on its own thread, and gives up quietly if it is not
+    # there.
+    threading.Thread(
+        target=scheduler.targeted, args=(drill, profile, reason), daemon=True
+    ).start()
+    # Report only what is already known without a network call. The badge in
+    # the UI is a promise, so it must not be made on a guess.
+    return bool(model.cached_name())
 
 
 class Handler(BaseHTTPRequestHandler):
@@ -98,12 +139,20 @@ class Handler(BaseHTTPRequestHandler):
                     "generated": store.variant_count(conn),
                 },
             )
-        if path == "/api/actions":
+        if path == "/api/meta":
             return _json(
                 self,
                 200,
-                {"actions": [{"id": k, "label": v} for k, v in ACTIONS.items()]},
+                {
+                    "actions": [{"id": k, "label": v} for k, v in ACTIONS.items()],
+                    "categories": [
+                        {"id": k, "label": v} for k, v in CATEGORY_LABELS.items()
+                    ],
+                    "model": model.cached_name(),
+                },
             )
+        if path == "/api/sample":
+            return _json(self, 200, {"drill": BY_KEY[SAMPLE_KEY].public()})
         if path == "/api/profiles":
             return _json(
                 self, 200, {"profiles": store.list_profiles(store.thread_conn())}
@@ -112,7 +161,7 @@ class Handler(BaseHTTPRequestHandler):
             name = (parse_qs(urlparse(self.path).query).get("profile") or [""])[0]
             if not NAME_RE.match(name):
                 return _json(self, 400, {"error": "bad profile name"})
-            return _json(self, 200, store.summary(store.thread_conn(), name))
+            return _json(self, 200, _summary(store.thread_conn(), name))
         return _json(self, 404, {"error": "not found"})
 
     def do_POST(self) -> None:  # noqa: N802 - BaseHTTPRequestHandler API
@@ -139,21 +188,23 @@ class Handler(BaseHTTPRequestHandler):
                 name = _profile(payload)
                 drill = drills.drill_by_key(conn, str(payload.get("key", "")))
                 verdict = grading.grade(drill, str(payload.get("action", "")))
-                store.record(
-                    conn,
-                    name,
-                    drill,
-                    str(payload.get("action")),
-                    verdict.outcome,
-                    verdict.score,
-                )
+                action = str(payload.get("action"))
+                store.record(conn, name, drill, action, verdict.outcome, verdict.score)
+
+                # A miss is a signal about this one person, and the agent acts
+                # on it: it writes a fresh wording of the same trick. The thread
+                # starts before the coach call, so the model is already working
+                # while the explanation is being written.
+                writing = _maybe_write(drill, name, verdict.outcome)
+
                 return _json(
                     self,
                     200,
                     {
                         "verdict": verdict.public(),
                         "coach": coach.coach(drill, verdict),
-                        "stats": store.summary(conn, name),
+                        "stats": _summary(conn, name),
+                        "writing": writing,
                     },
                 )
         except KeyError:

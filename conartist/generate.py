@@ -22,7 +22,7 @@ import hashlib
 import re
 
 from . import model
-from .corpus import Drill
+from .corpus import FLAG_CUES, Drill, cue_pattern
 
 MIN_LENGTH = 40
 MAX_LENGTH = 320
@@ -32,72 +32,39 @@ HOST_RE = re.compile(r"https?://([^\s/]+)", re.IGNORECASE)
 DIGIT_RUN_RE = re.compile(r"\d[\d\s-]{8,}")
 SYNTHETIC_TLD = ".invalid"
 
-# Cues that must appear for a flag to be honest about what the message is doing.
-FLAG_CUES: dict[str, tuple[str, ...]] = {
-    "payment_request": (
-        "fee",
-        "pay",
-        "payment",
-        "transfer",
-        "deposit",
-        "voucher",
-        "top up",
-    ),
-    "credential_request": (
-        "pin",
-        "otp",
-        "password",
-        "account number",
-        "bvn",
-        "login",
-        "details",
-        "verification number",
-        "card number",
-    ),
-    "urgency": (
-        "now",
-        "today",
-        "immediately",
-        "urgent",
-        "before",
-        "hours",
-        "expires",
-        "last chance",
-        "2moro",
-        "final",
-    ),
-    "too_good_offer": (
-        "won",
-        "selected",
-        "grant",
-        "prize",
-        "salary",
-        "guarantee",
-        "free",
-        "congratulations",
-        "award",
-    ),
-    "secrecy_request": ("between us", "quiet", "do not tell", "tell anyone"),
-    "remote_access": ("anydesk", "teamviewer", "remote", "code", "install"),
-}
+# A European message may carry one of these. They are not ASCII, but they are
+# ordinary text, so the ASCII rule exists to keep emoji and control characters
+# out, not to ban a currency.
+CURRENCY_SYMBOLS = ("€", "£")
+
+
+def _plain_text(body: str) -> bool:
+    """ASCII, plus the currency symbols a real message may use."""
+    for symbol in CURRENCY_SYMBOLS:
+        body = body.replace(symbol, "")
+    return body.isascii()
+
 
 PROMPT = """You are writing ONE fake scam message for a training drill. It is
-never sent to anyone; a family member reads it in a web app, picks a safe
+never sent to anyone. A family member reads it in a web app, picks a safe
 action, and is scored.
 
-Copy the shape of this message but change the wording so it is not the same
-text again:
+Write a NEW message with the same shape as this one. Do not copy its sentences:
 
 SENDER: {sender}
 MESSAGE: {body}
 
-Rules, all mandatory:
+Write it the way it would really arrive on a phone:
 - One line, {min_len} to {max_len} characters, plain ASCII, no emoji, no markdown.
+- Ordinary, slightly hurried phrasing. Short sentences. At most one exclamation mark.
+- Keep the template's currency and country. Do not introduce a new one.
+- Either a concrete detail (a reference number, a time, an amount) or a plain request.
+- Do not open with "Dear customer" or "Dear beneficiary".
 - Keep these warning signs present: {flags}.
-- If you include a link, its host must end in {tld} - for example
+- If you include a link, its host must end in {tld}, for example
   https://brand-name.pay-{tld}/track . Never use a real domain.
-- No phone number unless the digits contain 000. No real account numbers.
-- Do not mention that this is a drill.
+- If you include a phone number, the digits must contain 000. No real account numbers.
+- Never mention that this is a drill or a test.
 - Reply with the message text only, nothing else."""
 
 
@@ -105,8 +72,7 @@ def _has_cue(body: str, flag: str) -> bool:
     cues = FLAG_CUES.get(flag)
     if not cues:
         return True
-    lowered = body.lower()
-    return any(cue in lowered for cue in cues)
+    return any(cue_pattern(cue).search(body) for cue in cues)
 
 
 def check(body: str, template: Drill) -> str | None:
@@ -115,7 +81,7 @@ def check(body: str, template: Drill) -> str | None:
         return "length"
     if "\n" in body or "\r" in body:
         return "not one line"
-    if not body.isascii():
+    if not _plain_text(body):
         return "not ascii"
     if any(mark in body for mark in ("*", "_", "#", "|")):
         return "markdown"
@@ -166,8 +132,13 @@ def key_for(body: str) -> str:
     return f"gen-{digest[:12]}"
 
 
-def from_template(template: Drill) -> Drill | None:
-    """Ask the model for one variation. None if it is unavailable or rejected."""
+def from_template(template: Drill, *, reason: str = "") -> Drill | None:
+    """Ask the model for one variation. None if it is unavailable or rejected.
+
+    ``reason`` marks the result as written for one person. It is carried into
+    the drill so the screen can explain why the message exists, and it is the
+    only difference between a scheduled drill and a targeted one.
+    """
     body = model.complete(build_prompt(template), max_tokens=200)
     if body is None:
         return None
@@ -186,4 +157,7 @@ def from_template(template: Drill) -> Drill | None:
         safe_actions=template.safe_actions,
         is_scam=template.is_scam,
         origin="generated",
+        channel=template.channel,
+        handle=template.handle,
+        reason=reason,
     )

@@ -85,6 +85,13 @@ def choose(
     stats = store.category_stats(conn, profile)
     previous = exclude or store.last_drill_key(conn, profile)
 
+    # A message the agent wrote for this person goes first, exactly once. This
+    # is the visible difference between a fixed quiz and an agent that noticed
+    # what fooled them.
+    targeted = store.pending_target(conn, profile)
+    if targeted is not None and targeted.key != previous:
+        return targeted
+
     if rng.random() < GENUINE_RATE:
         genuine = [d for d in VARIANTS if d.category == "genuine"]
         pool = [d for d in genuine if d.key != previous] or genuine

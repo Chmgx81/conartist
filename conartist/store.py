@@ -17,7 +17,14 @@ from pathlib import Path
 
 from .corpus import Drill
 
-DEFAULT_DB = Path(os.environ.get("CONARTIST_DB", "data/conartist.db"))
+# Resolved on every call, not at import. Tests and a Sprite both set this, and
+# a module-level read would freeze whichever value happened to be there first.
+DEFAULT_DB = "data/conartist.db"
+
+
+def _default_db() -> Path:
+    return Path(os.environ.get("CONARTIST_DB", DEFAULT_DB))
+
 
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS profiles (
@@ -45,9 +52,19 @@ CREATE TABLE IF NOT EXISTS variants (
     flags        TEXT NOT NULL,
     safe_actions TEXT NOT NULL,
     origin       TEXT NOT NULL,
-    created_at   REAL NOT NULL
+    created_at   REAL NOT NULL,
+    reason       TEXT NOT NULL DEFAULT '',
+    target_profile TEXT NOT NULL DEFAULT ''
 );
 """
+
+# Columns added after the first deploy. A Sprite that has been running keeps
+# its database, so adding a field means adding the column in place rather than
+# asking the owner to delete their family's progress.
+MIGRATIONS: tuple[tuple[str, str], ...] = (
+    ("reason", "TEXT NOT NULL DEFAULT ''"),
+    ("target_profile", "TEXT NOT NULL DEFAULT ''"),
+)
 
 
 @dataclass
@@ -65,12 +82,22 @@ class CategoryStat:
         return self.attempts - self.correct
 
 
+def _migrate(conn: sqlite3.Connection) -> None:
+    """Add columns that were introduced after a database was first created."""
+    existing = {row["name"] for row in conn.execute("PRAGMA table_info(variants)")}
+    for column, definition in MIGRATIONS:
+        if column not in existing:
+            conn.execute(f"ALTER TABLE variants ADD COLUMN {column} {definition}")
+    conn.commit()
+
+
 def connect(db_path: Path | str | None = None) -> sqlite3.Connection:
-    path = Path(db_path) if db_path else DEFAULT_DB
+    path = Path(db_path) if db_path else _default_db()
     path.parent.mkdir(parents=True, exist_ok=True)
     conn = sqlite3.connect(path)
     conn.row_factory = sqlite3.Row
     conn.executescript(SCHEMA)
+    _migrate(conn)
     return conn
 
 
@@ -84,7 +111,7 @@ def thread_conn(db_path: Path | str | None = None) -> sqlite3.Connection:
     across threads. Opening one per thread is cheap and keeps every request
     independent.
     """
-    path = Path(db_path) if db_path else DEFAULT_DB
+    path = Path(db_path) if db_path else _default_db()
     cached = getattr(_local, "conn", None)
     if cached is None or getattr(_local, "path", None) != str(path):
         cached = connect(path)
@@ -170,13 +197,15 @@ def last_drill_key(conn: sqlite3.Connection, profile: str) -> str | None:
     return row["drill_key"] if row else None
 
 
-def save_variant(conn: sqlite3.Connection, drill: Drill) -> bool:
+def save_variant(
+    conn: sqlite3.Connection, drill: Drill, target_profile: str = ""
+) -> bool:
     """Store a model-written drill. False if that exact text already exists."""
     cursor = conn.execute(
         """INSERT OR IGNORE INTO variants
                (key, category, level, sender, body, flags, safe_actions,
-                origin, created_at)
-           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)""",
+                origin, created_at, reason, target_profile)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
         (
             drill.key,
             drill.category,
@@ -187,6 +216,8 @@ def save_variant(conn: sqlite3.Connection, drill: Drill) -> bool:
             json.dumps(list(drill.safe_actions)),
             drill.origin,
             time.time(),
+            drill.reason,
+            target_profile,
         ),
     )
     conn.commit()
@@ -204,6 +235,7 @@ def _row_to_drill(row: sqlite3.Row) -> Drill:
         safe_actions=tuple(json.loads(row["safe_actions"])),
         is_scam=True,
         origin=row["origin"],
+        reason=row["reason"],
     )
 
 
@@ -221,6 +253,23 @@ def load_variants(conn: sqlite3.Connection, category: str | None = None) -> list
 
 def load_variant(conn: sqlite3.Connection, key: str) -> Drill | None:
     row = conn.execute("SELECT * FROM variants WHERE key = ?", (key,)).fetchone()
+    return _row_to_drill(row) if row else None
+
+
+def pending_target(conn: sqlite3.Connection, profile: str) -> Drill | None:
+    """A drill written for this person that they have not answered yet.
+
+    Newest first: if the agent wrote twice, the last one is the one it wants
+    to show. A drill that has already been answered is never returned, so a
+    targeted message appears exactly once.
+    """
+    row = conn.execute(
+        """SELECT * FROM variants
+           WHERE target_profile = ?
+             AND key NOT IN (SELECT drill_key FROM events WHERE profile = ?)
+           ORDER BY created_at DESC LIMIT 1""",
+        (profile, profile),
+    ).fetchone()
     return _row_to_drill(row) if row else None
 
 
@@ -256,11 +305,21 @@ def summary(conn: sqlite3.Connection, profile: str) -> dict[str, object]:
         ),
     )[:3]
     drills = int(row["drills"])
+    streak = 0
+    for (score,) in conn.execute(
+        "SELECT score FROM events WHERE profile = ? ORDER BY ts DESC, id DESC",
+        (profile,),
+    ):
+        if not score:
+            break
+        streak += 1
+
     return {
         "profile": profile,
         "drills": drills,
         "correct": int(row["correct"]),
         "harmful": int(row["harmful"]),
+        "streak": streak,
         "accuracy": (int(row["correct"]) / drills) if drills else None,
         "weakest": weakest,
         "categories": {category: asdict(stat) for category, stat in stats.items()},

@@ -25,6 +25,9 @@ def base_url(tmp_path_factory):
     # These tests cover the HTTP contract, so the optional model must not make
     # a network call inside them. The coach has its own tests.
     monkey.setattr(coach.model, "complete", lambda *a, **k: None)
+    # A drill the agent would write for this person never arrives in a test:
+    # the model is not there, and no request may wait to find out.
+    monkey.setattr(coach.model, "available", lambda: False)
     server = app.make_server(0)
     thread = threading.Thread(target=server.serve_forever, daemon=True)
     thread.start()
@@ -55,18 +58,39 @@ def test_health_endpoint_answers(base_url):
     assert _get(f"{base_url}/healthz")["ok"] is True
 
 
-def test_action_list_matches_the_corpus(base_url):
-    from conartist.corpus import ACTIONS
+def test_meta_matches_the_corpus(base_url):
+    from conartist.corpus import ACTIONS, CATEGORY_LABELS
 
-    listed = _get(f"{base_url}/api/actions")["actions"]
-    assert [a["id"] for a in listed] == list(ACTIONS)
-    assert [a["label"] for a in listed] == list(ACTIONS.values())
+    meta = _get(f"{base_url}/api/meta")
+    assert [a["id"] for a in meta["actions"]] == list(ACTIONS)
+    assert [a["label"] for a in meta["actions"]] == list(ACTIONS.values())
+    assert [c["id"] for c in meta["categories"]] == list(CATEGORY_LABELS)
+
+
+def test_sample_is_a_real_drill_without_an_answer_key(base_url):
+    from conartist.corpus import BY_KEY
+
+    drill = _get(f"{base_url}/api/sample")["drill"]
+    assert drill["key"] == "parcel-2"
+    assert drill["body"] == BY_KEY["parcel-2"].body
+    assert "flags" not in drill
+    assert "safe_actions" not in drill
 
 
 def test_drill_response_never_contains_the_answer_key(base_url):
     _post(f"{base_url}/api/profiles", {"profile": "Mum"})
     drill = _post(f"{base_url}/api/drill", {"profile": "Mum"})["drill"]
-    assert set(drill) == {"key", "category", "level", "sender", "body", "origin"}
+    assert set(drill) == {
+        "key",
+        "category",
+        "level",
+        "sender",
+        "handle",
+        "channel",
+        "body",
+        "origin",
+        "reason",
+    }
     for secret in ("flags", "safe_actions", "is_scam"):
         assert secret not in drill
 
