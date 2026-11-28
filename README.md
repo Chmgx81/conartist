@@ -7,10 +7,26 @@ code, and writes the next message from whatever fooled them. It lives on a
 Sprite, so the curriculum survives between visits: it remembers what worked on
 Tuesday, writes new wordings on a timer, and costs nothing while idle.
 
-Live on a Sprite: https://conartist-b63gb.sprites.app  
+**Verify it in sixty seconds:** open https://conartist-b63gb.sprites.app, type
+a name, answer one message. Answer a scam wrongly and the agent writes you a
+new wording of that trick. No signup, no install; the grader is code, and the
+tests run with `python3 -m pytest`.
+
 Demo video: (link added at submission)
 
 ---
+
+### Where this sits in a crowded week
+
+Most "agent security" entries this week put the *agent* in the scam: a
+throwaway Sprite takes the hit, and you read the report. That is a good
+product. It is also the half of the problem that does not need help — the
+person who actually receives the text still gets fooled, and a report they
+read once does not change that.
+
+Con Artist trains the person. The agent's job is to write the next message
+that will land on them, and code's job is to mark, exactly, which sentence
+they should have noticed.
 
 ## The problem, in one paragraph
 
