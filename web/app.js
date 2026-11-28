@@ -15,6 +15,7 @@ const TITLES = {
 
 const state = {
   profile: null,
+  ready: null,
   drill: null,
   turn: 0,
   chosen: "",
@@ -557,6 +558,9 @@ async function begin(name) {
   button.disabled = true;
   button.textContent = "Starting";
   try {
+    // The six answer labels come from the server. A fast typist on a slow
+    // link could otherwise start a drill with no buttons under it.
+    if (state.ready) await state.ready;
     state.profile = name;
     $("setup").classList.add("hidden");
     $("caption").classList.add("hidden");
@@ -592,10 +596,12 @@ $("startForm").addEventListener("submit", (event) => {
   const saved = localStorage.getItem("conartist.profile");
   if (saved) $("name").value = saved;
 
-  const [meta, sample] = await Promise.all([
+  state.ready = Promise.all([
     api("/api/meta"),
     api("/api/sample").catch(() => null),
   ]);
+
+  const [meta, sample] = await state.ready;
 
   state.actions = meta.actions;
   state.categories = meta.categories;
