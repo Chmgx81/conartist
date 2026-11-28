@@ -20,6 +20,7 @@ import sys
 import time
 import urllib.error
 import urllib.request
+from typing import NamedTuple
 
 GATEWAY_LIST_URL = "https://api.sprites.dev/v1/gateway/list"
 
@@ -30,12 +31,30 @@ PROVIDERS: tuple[str, ...] = ("openrouter", "ollama")
 PRIMARY_MODEL = "openai/gpt-4o-mini"
 FALLBACK_SUFFIX = ":free"
 
+# The gateway forwards the path to the provider more or less unchanged, so the
+# path a caller appends depends on how the connector was made. A connector that
+# Sprites ships for the provider keeps the version segment on the gateway path:
+# its usage snippet is <gateway base>/v1/chat/completions. A custom API
+# connector stores the base URL as the caller typed it, so the caller already
+# put /api/v1 in it and the route is the plain /chat/completions.
+PROVIDER_ROUTES: tuple[str, str] = ("/v1/chat/completions", "/v1/models")
+CUSTOM_ROUTES: tuple[str, str] = ("/chat/completions", "/models")
+
 # The list endpoint is a network call, so its answer is cached. A health check
 # reports the cached value and never pays for a lookup itself.
 DISCOVERY_TTL_SECONDS = 300.0
 REQUEST_TIMEOUT = 45.0
 
-_discovered: tuple[str, str] | None = None
+class Endpoint(NamedTuple):
+    """One usable connector: what to call it and where its routes are."""
+
+    label: str
+    base: str
+    chat: str
+    models: str
+
+
+_discovered: Endpoint | None = None
 _discovered_at: float | None = None
 _fallback_model: str | None = None
 
@@ -77,8 +96,14 @@ def describe(connection: dict[str, object]) -> tuple[str, str]:
     return label, base
 
 
-def connection(refresh: bool = False) -> tuple[str, str] | None:
-    """First usable connector and its base URL, cached for a few minutes."""
+def routes(connection: dict[str, object]) -> tuple[str, str]:
+    """Chat and model-list paths for this kind of connector."""
+    provider = str(connection.get("provider", "")).lower()
+    return CUSTOM_ROUTES if provider == "custom_api" else PROVIDER_ROUTES
+
+
+def connection(refresh: bool = False) -> Endpoint | None:
+    """First usable connector, cached for a few minutes."""
     global _discovered, _discovered_at
 
     # None, not 0.0: a machine that booted seconds ago has a monotonic clock
@@ -101,7 +126,8 @@ def connection(refresh: bool = False) -> tuple[str, str] | None:
                 label.lower(),
             }
             if wanted in names and base:
-                _discovered = (label, base)
+                chat, models = routes(candidate)
+                _discovered = Endpoint(label, base, chat, models)
                 break
         if _discovered:
             break
@@ -136,13 +162,13 @@ def forget_connection() -> None:
     _fallback_model = None
 
 
-def _free_model(base: str) -> str | None:
+def _free_model(endpoint: Endpoint) -> str | None:
     """First free model the provider advertises. None if the list fails."""
     global _fallback_model
     if _fallback_model:
         return _fallback_model
 
-    payload = _get_json(f"{base}/models")
+    payload = _get_json(endpoint.base + endpoint.models)
     if not payload:
         return None
     entries = payload.get("data")
@@ -157,7 +183,7 @@ def _free_model(base: str) -> str | None:
 
 
 def _chat(
-    base: str, model_id: str, prompt: str, max_tokens: int, timeout: float
+    endpoint: Endpoint, model_id: str, prompt: str, max_tokens: int, timeout: float
 ) -> str | None:
     body = json.dumps(
         {
@@ -172,7 +198,7 @@ def _chat(
         }
     ).encode()
     request = urllib.request.Request(  # noqa: S310 - https enforced in _https
-        f"{base}/chat/completions",
+        endpoint.base + endpoint.chat,
         data=body,
         headers={"Content-Type": "application/json"},
         method="POST",
@@ -210,19 +236,18 @@ def complete(
     second attempt is a second wait, and the drill that has just been written
     is worth more than the retry.
     """
-    found = connection()
-    if not found:
+    endpoint = connection()
+    if not endpoint:
         return None
-    _label, base = found
 
-    written = _chat(base, PRIMARY_MODEL, prompt, max_tokens, timeout)
+    written = _chat(endpoint, PRIMARY_MODEL, prompt, max_tokens, timeout)
     if written is not None:
         return written
 
     if fallback:
-        spare = _free_model(base)
+        spare = _free_model(endpoint)
         if spare:
-            written = _chat(base, spare, prompt, max_tokens, timeout)
+            written = _chat(endpoint, spare, prompt, max_tokens, timeout)
             if written is not None:
                 return written
 

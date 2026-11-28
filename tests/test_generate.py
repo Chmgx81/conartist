@@ -17,6 +17,8 @@ from conartist.corpus import BY_KEY, VARIANTS, Drill
 
 PARCEL = BY_KEY["parcel-2"]
 BANK = BY_KEY["bank-2"]
+# A scam template with no address in it, so the prompt must forbid adding one.
+LINKLESS = next(d for d in VARIANTS if d.is_scam and "lookalike_domain" not in d.flags)
 
 GOOD_PARCEL = (
     "Parcel NL7712090 is held. A handling fee of $21.00 is due before 6pm. "
@@ -149,6 +151,47 @@ def test_a_body_without_the_flagged_cue_is_rejected():
 def test_a_body_equal_to_the_template_is_rejected():
     template = _drill(body=GOOD_PARCEL, flags=("lookalike_domain", "payment_request"))
     assert generate.check(GOOD_PARCEL, template) == "identical to template"
+
+
+def test_a_model_that_copies_the_prompt_labels_is_rejected():
+    """The model once answered with "SENDER: ... MESSAGE: ..." because the
+    prompt showed the template that way. Notes about a message are not a
+    message, and they would have been shown to the learner as one."""
+    body = "SENDER: SpeedPost MESSAGE: Pay $21.00 at https://a.invalid/pay today."
+    assert generate.check(body, PARCEL) == "prompt labels left in"
+
+
+def test_a_reference_number_with_a_hash_is_not_markdown():
+    body = GOOD_PARCEL.replace("NL7712090", "ref #1234567")
+    assert generate.check(body, PARCEL) is None
+
+
+def test_typographic_punctuation_is_folded_before_the_check():
+    """A phone keyboard writes ’ and “, not ' and \". Rejecting those would
+    throw away good drills for a reason that is not about safety."""
+    assert generate._tidy("I\u2019ll pay \u201cnow\u201d \u2014 today") == (
+        'I\'ll pay "now" - today'
+    )
+
+
+def test_a_body_without_a_link_is_told_not_to_add_one():
+    """The template has no address, so the prompt must say so: the model added
+    one anyway, and a link changes what the drill is testing."""
+    prompt = generate.build_prompt(LINKLESS)
+    assert "must not contain a web address" in prompt
+    assert "must contain one web address" not in prompt
+
+
+def test_a_body_that_needs_a_link_is_told_which_kind():
+    prompt = generate.build_prompt(PARCEL)
+    assert "must contain one web address" in prompt
+    assert ".invalid" in prompt
+
+
+def test_the_prompt_names_the_warning_signs_in_plain_english():
+    prompt = generate.build_prompt(PARCEL)
+    assert "authority_claim" not in prompt
+    assert "It asks you to move money" in prompt
 
 
 def test_every_written_drill_also_uses_the_reserved_tld():

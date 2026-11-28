@@ -23,12 +23,15 @@ import re
 from urllib.parse import urlsplit
 
 from . import model
-from .corpus import DOMAIN_RE, FLAG_CUES, Drill, cue_pattern
+from .corpus import CATEGORY_LABELS, DOMAIN_RE, FLAG_CUES, FLAGS, Drill, cue_pattern
 
 MIN_LENGTH = 40
 MAX_LENGTH = 320
 
 URL_RE = re.compile(r"https?://\S+", re.IGNORECASE)
+# The prompt names the parts of the drill, and a model that copies those names
+# has written notes about a message instead of a message.
+LABEL_RE = re.compile(r"\b(SENDER|MESSAGE|SUBJECT|DRILL)\s*:", re.IGNORECASE)
 DIGIT_RUN_RE = re.compile(r"\d[\d\s-]{8,}")
 SYNTHETIC_TLD = ".invalid"
 
@@ -36,6 +39,26 @@ SYNTHETIC_TLD = ".invalid"
 # ordinary text, so the ASCII rule exists to keep emoji and control characters
 # out, not to ban a currency.
 CURRENCY_SYMBOLS = ("€", "£")
+
+# Curly quotes and dashes are not a safety problem, they are what a phone
+# keyboard produces. Folding them keeps the check honest about what it is
+# rejecting: real links and real numbers, not typography.
+TYPOGRAPHIC = str.maketrans(
+    {
+        "\u2018": "'",
+        "\u2019": "'",
+        "\u201c": '"',
+        "\u201d": '"',
+        "\u2013": "-",
+        "\u2014": "-",
+        "\u00a0": " ",
+    }
+)
+
+
+def _tidy(body: str) -> str:
+    """One line of ASCII prose, the way a message would arrive."""
+    return " ".join(body.translate(TYPOGRAPHIC).split())
 
 
 def _plain_text(body: str) -> bool:
@@ -45,28 +68,47 @@ def _plain_text(body: str) -> bool:
     return body.isascii()
 
 
-PROMPT = """You are writing ONE fake scam message for a training drill. It is
-never sent to anyone. A family member reads it in a web app, picks a safe
+PROMPT = """You write ONE fake scam message for a training drill. It is never
+sent to anyone. A family member reads it on a phone in a web app, picks a safe
 action, and is scored.
 
-Write a NEW message with the same shape as this one. Do not copy its sentences:
+Here is the drill it replaces, for length and shape only. Do not reuse its
+sentences, and do not repeat any of these instructions:
 
-SENDER: {sender}
-MESSAGE: {body}
+"{body}"
 
-Write it the way it would really arrive on a phone:
+It arrived as a text from {sender}.
+
+Write the replacement. Rules:
+- The message text only. No labels, no headings, no quotation marks, no notes.
 - One line, {min_len} to {max_len} characters, plain ASCII, no emoji, no markdown.
-- Ordinary, slightly hurried phrasing. Short sentences. At most one exclamation mark.
-- Keep the template's currency and country. Do not introduce a new one.
-- Either a concrete detail (a reference number, a time, an amount) or a plain request.
-- Do not open with "Dear customer" or "Dear beneficiary".
-- Keep these warning signs present: {flags}.
-- If you include a link, its host must end in {tld}, for example
-  https://brand-name.pay-{tld}/track . Never use a real domain.
-- If you include a phone number, the digits must contain 000. No real account numbers.
-- Never mention that this is a drill or a test.
-- Reply with the message text only, nothing else."""
+- It must read like a real message on a phone: plain, a little hurried, at most
+  one exclamation mark, and it must not open with "Dear customer".
+- Keep the same country and currency as the original.
+- It must still be the same kind of approach as the original: {category}.
+- Name one concrete thing: a reference number, a time, an amount, or a deadline.
+- It must carry every warning sign below, in its own words:
+{flags}
+{link_rule}
+- If it names a phone number, its digits must contain 000. No account numbers.
+- Never say that it is a drill, a test, or an example."""
 
+
+def _flag_lines(template: Drill) -> str:
+    """The warning signs, in the words a person would use for them.
+
+    The answer key calls them things like ``authority_claim``, which says
+    nothing to a model writing a message. Each line carries the plain-English
+    description and a few words that make the sign visible in the text, so the
+    body the model returns can pass the same cue check the corpus was held to.
+    """
+    lines = []
+    for flag in template.flags:
+        text = FLAGS.get(flag, flag)
+        cues = ", ".join(FLAG_CUES.get(flag, ())[:4])
+        line = f"  - {text} Words that carry it: {cues}." if cues else f"  - {text}"
+        lines.append(line)
+    return "\n".join(lines)
 
 def _has_cue(body: str, flag: str) -> bool:
     cues = FLAG_CUES.get(flag)
@@ -104,8 +146,14 @@ def check(body: str, template: Drill) -> str | None:
         return "not one line"
     if not _plain_text(body):
         return "not ascii"
-    if any(mark in body for mark in ("*", "_", "#", "|")):
+    if any(mark in body for mark in ("*", "_", "|")):
         return "markdown"
+    # A heading is a line that starts with "#". A reference number such as
+    # "ref #12345" is ordinary text and must not be rejected as markdown.
+    if body.startswith("#"):
+        return "markdown"
+    if LABEL_RE.search(body):
+        return "prompt labels left in"
 
     named = hosts(body)
     for host in named:
@@ -136,14 +184,23 @@ def check(body: str, template: Drill) -> str | None:
     return None
 
 
+WITH_LINK = """- It must contain one web address whose host ends in .invalid, the
+  domain reserved for examples, like https://brand-name.pay.invalid/track .
+  Never a real domain."""
+WITHOUT_LINK = """- It must not contain a web address of any kind. The original had
+  none, and a link changes what the drill is testing."""
+
+
 def build_prompt(template: Drill) -> str:
+    wants_link = "lookalike_domain" in template.flags
     return PROMPT.format(
         sender=template.sender,
         body=template.body,
         min_len=MIN_LENGTH,
         max_len=MAX_LENGTH,
-        flags=", ".join(template.flags),
-        tld=SYNTHETIC_TLD,
+        flags=_flag_lines(template),
+        link_rule=WITH_LINK if wants_link else WITHOUT_LINK,
+        category=CATEGORY_LABELS.get(template.category, template.category),
     )
 
 
@@ -164,7 +221,7 @@ def from_template(template: Drill, *, reason: str = "") -> Drill | None:
     if body is None:
         return None
 
-    body = body.strip().strip('"').strip()
+    body = _tidy(body).strip('"').strip()
     if check(body, template) is not None:
         return None
 

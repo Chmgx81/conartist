@@ -38,14 +38,15 @@ def test_a_provider_connection_is_found(monkeypatch):
     )
     found = model.connection()
     assert found is not None
-    label, base = found
-    assert label == "openrouter"
-    assert base.endswith("/conn_1")
+    assert found.label == "openrouter"
+    assert found.base.endswith("/conn_1")
+    assert found.chat == "/v1/chat/completions"
     assert model.available()
 
 
 def test_a_custom_api_connector_named_openrouter_is_found(monkeypatch):
-    """The connector the owner creates is a custom API one, so provider differs."""
+    """A custom API connector keeps the base URL the owner typed, so its route
+    is the plain one and not the versioned path the Sprites provider uses."""
     monkeypatch.setattr(
         model,
         "_get_json",
@@ -57,7 +58,9 @@ def test_a_custom_api_connector_named_openrouter_is_found(monkeypatch):
             }
         ),
     )
-    assert model.connection() is not None
+    found = model.connection()
+    assert found is not None
+    assert found.chat == "/chat/completions"
     assert model.available()
 
 
