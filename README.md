@@ -10,7 +10,7 @@ Tuesday, writes new wordings on a timer, and costs nothing while idle.
 **Verify it in sixty seconds:** open https://conartist-b63gb.sprites.app, type
 a name, answer one message. Answer a scam wrongly and the agent writes you a
 new wording of that trick. No signup, no install; the grader is code, and the
-tests run with `python3 -m pytest`.
+tests run with `pip install -e '.[test]' && python3 -m pytest`.
 
 Demo video: (link added at submission)
 
