@@ -87,16 +87,32 @@ scheduler logs that it has nothing to do, and scoring is identical.
 The connector is discovered by name, so the exact setup matters:
 
 1. In the Sprites dashboard, open the org that owns the Sprite → **Connectors**
-   → add a **Custom API** connector named `openrouter`.
-2. Base URL `https://openrouter.ai/api/v1`, auth **Bearer**, key = your
-   OpenRouter key.
-3. Grant it to the `conartist` Sprite. Nothing is written to disk: the gateway
-   attaches the credential on every call.
+   → **Add connection** → **OpenRouter**.
+2. Bring your own key, or enable the managed connector if your plan includes
+   credits. The managed one is billed to the org and refuses calls when its
+   prepaid balance is empty.
+3. Grant it to this Sprite by name prefix: `conartist`.
+4. Allow the two endpoints the app calls: `/v1/chat/completions` and `/v1/models`.
+
+Nothing is written to disk: the gateway attaches the credential on every call,
+and `conartist/model.py` only ever holds the connector's gateway URL.
 
 Check it from inside the Sprite:
 
 ```sh
 sprite exec -s conartist -- python3 -m conartist.model
+```
+
+To create the connector without the dashboard, the same thing is one call with
+an org token:
+
+```sh
+curl -X POST https://api.sprites.dev/v1/oauth/connections/api_key \
+  -H "Authorization: Bearer $SPRITES_TOKEN" \
+  -H "Content-Type: application/json" \
+  -d '{"provider":"openrouter","api_key":"sk-or-v1-...",
+       "access_policy":{"name_prefix":"conartist",
+                        "allowed_endpoints":["/v1/models","/v1/chat/completions"]}}'
 ```
 
 ## Deploy to a Sprite

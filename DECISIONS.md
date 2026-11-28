@@ -117,3 +117,27 @@ Instrument Serif is self-hosted (four woff2 subsets, 67 KB, SIL OFL, licence in
 loaded the font, and a warm serif falling back to Georgia changes the whole
 impression. The `latin-ext` subsets are there so an accented name in a drill
 still sets in the same face.
+
+## D12 — The connector is a bring-your-own-key OpenRouter one (2026-11-28)
+
+The managed OpenRouter connector that comes with the org was enabled first, and
+it answers 403: its prepaid balance is empty. A trainer cannot ask a judge to
+top up an account, so the connector is a BYOK one instead, created through the
+Connectors API with the org token the CLI already stores. The key never touches
+the Sprite and never enters this repository; the gateway attaches it per call,
+and discovery still matches the connector by provider name, so a rotated
+connector keeps working.
+
+Two things that only surfaced when a real connector existed:
+
+- The gateway route is a property of the connector type. A connector Sprites
+  ships for a provider keeps the version segment (`/v1/chat/completions`); a
+  custom API connector has that segment in its base URL, so its route is
+  `/chat/completions`. `model.py` now carries both and picks by provider, with
+  a test for each.
+- Most model output was rejected at first, and the prompt was the reason: it
+  showed the template as `SENDER: ... MESSAGE: ...`, so the model answered in
+  that shape; it named red flags by internal id, so the model could not know
+  which words would carry them; and its link example rendered as
+  `pay-.invalid`. After the rewrite, nine of ten samples pass the checks and
+  the one that fails fails for a real reason (a missing misspelling cue).
