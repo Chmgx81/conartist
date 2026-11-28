@@ -92,3 +92,28 @@ the model's text becomes the product. The centrepiece stays a deterministic
 action against a fixed answer key. Realism is bought in the message craft and the
 presentation instead: a phone frame, the sender's address, a timestamp, and an
 evidence rail that quotes the sentence rather than summarising it.
+
+## D11 — Three voices, and a thread that was already running (2026-11-28)
+
+The first UI read as generated: three numbered feature bullets, mono uppercase
+eyebrow labels, cold grey, a message floating in a card. All of that is the
+house style of a landing page nobody remembers.
+
+Replaced with one rule: the type tells you what kind of thing you are reading.
+Serif is the voice speaking to you — the headline, the verdict, the quoted
+sentence. Sans is instruction. Mono is machine data only: timestamps, hosts,
+counts. Nothing is numbered unless the number is an answer to something, so the
+`01 02 03` markers are now only the evidence list, where they match marks in the
+message, and the keycaps on the six actions, which are the keyboard shortcuts.
+
+The phone now shows a thread that already existed: an ordinary message from the
+same sender, a `Yesterday` divider, then the drill. A message that arrives out of
+nowhere is a card; a message in a thread is a phone. The composer at the bottom
+is a prop and never accepts typing — the answer is always one of the six
+actions, and the field says so.
+
+Instrument Serif is self-hosted (four woff2 subsets, 67 KB, SIL OFL, licence in
+`web/fonts/OFL.txt`). Judges must see the same page on a machine that has never
+loaded the font, and a warm serif falling back to Georgia changes the whole
+impression. The `latin-ext` subsets are there so an accented name in a drill
+still sets in the same face.

@@ -27,15 +27,17 @@ Done:
 - Evidence rail: each warning sign quotes the sentence that carries it.
 - Targeted drills: after a miss the agent writes one new wording for that
   person, served once and labelled with the reason.
-- HTTP surface, browser UI, no dependencies, 189 tests, ruff + mypy strict.
+- HTTP surface, browser UI, no dependencies, 201 tests, ruff + mypy strict.
 - Model-written drill variants behind a code validator.
 - Scheduler that stocks thin slots and answers misses on a six-hour timer.
-- Deployed to Sprite `conartist` (service + run.sh).
+- Deployed to Sprite `conartist` (service + run.sh), database at
+  `/home/sprite/data/conartist.db`.
 
 Open:
 
-- Connector: managed OpenRouter not yet created in the org (needs a dashboard
-  click). Until then the coach is silent and the scheduler generates nothing.
+- Connector: the model connector is not yet created in the org (needs a
+  dashboard click). Until then the coach is silent and the scheduler generates
+  nothing.
 - Before/after measurement on one real person, for the demo's one number.
 - Demo video (under 90 seconds).
 - Public repo and the post.
