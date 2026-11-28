@@ -326,8 +326,8 @@ VARIANTS: tuple[Drill, ...] = (
         "parcel",
         2,
         "Northline Express",
-        "Your parcel NL4820913 could not be delivered. A clearance fee of $1.85 "
-        "is required within 24 hours. Pay here: "
+        "Northline: we tried to deliver parcel NL4820913 today but no one was "
+        "available. A redelivery fee of $1.85 applies. Reschedule and pay here: "
         "https://northline-express.delivery-pay.invalid/track",
         ("lookalike_domain", "urgency", "payment_request"),
     ),
@@ -336,9 +336,9 @@ VARIANTS: tuple[Drill, ...] = (
         "parcel",
         3,
         "Northline Support",
-        "Hello, your parcel NL4820913 is waiting at the depot. There is a small "
-        "storage charge. You can settle it at northline.depot-fees.invalid "
-        "whenever convenient, no rush.",
+        "Hello, this is Northline. Parcel NL4820913 is still at our depot "
+        "awaiting collection and a storage charge has now been added. You can "
+        "settle it at northline.depot-fees.invalid whenever it suits you.",
         ("lookalike_domain", "payment_request"),
     ),
     _d(
@@ -347,7 +347,7 @@ VARIANTS: tuple[Drill, ...] = (
         2,
         "Northline Express",
         "Good afternoon. A package addressed to you is at our London hub and "
-        "needs a GBP 1.20 redelivery fee. Kindly settle it before 4pm so it goes "
+        "needs a £1.20 redelivery fee. Kindly settle it before 4pm so it goes "
         "out today: https://northline-redelivery.invalid/r/NX7712",
         ("payment_request", "urgency", "lookalike_domain"),
         channel="whatsapp",
@@ -358,18 +358,21 @@ VARIANTS: tuple[Drill, ...] = (
         "bank-1",
         "bank",
         1,
-        "Your Bank",
-        "Dear customer your account has been BLOCKED. Re-activate now by sending "
-        "your PIN and OTP to this number. URGENT!!!",
+        "MERIDIAN",
+        "Dear customer your account has been BLOCKED for unusual activity. "
+        "Re-activate it now by sending your PIN and the OTP we sent to this "
+        "number. URGENT!!!",
         ("credential_request", "urgency", "sender_mismatch", "grammar_anomaly"),
+        handle="+1 555 000 0113",
     ),
     _d(
         "bank-2",
         "bank",
         2,
-        "Your Bank",
-        "A debit of $480.00 was attempted on your account. If this was not you, "
-        "verify immediately: https://bank-secure-verify.invalid/login",
+        "Meridian Bank",
+        "A debit of $480.00 at WALMART was attempted on your account ending "
+        "4471. If this was not you, verify immediately: "
+        "https://bank-secure-verify.invalid/login",
         ("urgency", "credential_request", "lookalike_domain"),
     ),
     _d(
@@ -438,7 +441,7 @@ VARIANTS: tuple[Drill, ...] = (
         "government",
         1,
         "Tax Refund",
-        "You are owed a tax refund of EUR 1,850. Send your ID and bank details to "
+        "You are owed a tax refund of €1,850. Send your ID and bank details to "
         "claim before it expires this week.",
         ("too_good_offer", "credential_request", "urgency", "authority_claim"),
     ),
@@ -447,7 +450,7 @@ VARIANTS: tuple[Drill, ...] = (
         "government",
         2,
         "Tax Office",
-        "Your tax refund of EUR 923.00 is pending. Confirm your account number "
+        "Your tax refund of €923.00 is pending. Confirm your account number "
         "here: https://tax-refund.claim-portal.invalid",
         ("lookalike_domain", "credential_request", "too_good_offer"),
     ),
@@ -505,7 +508,7 @@ VARIANTS: tuple[Drill, ...] = (
         "investment",
         3,
         "Elena",
-        "Hey, I joined this platform last month, minimum is 200 and payout is "
+        "Hey, I joined this platform last month, minimum is $200 and payout is "
         "every Friday. They are closing new accounts on Sunday, so today is the "
         "last day. Should I add your name to the Telegram group?",
         ("too_good_offer", "urgency", "channel_switch"),
@@ -547,7 +550,7 @@ VARIANTS: tuple[Drill, ...] = (
         3,
         "Unknown",
         "Good morning. This is Daniel Reed. I have changed numbers. I need you to "
-        "approve a transfer of $48,000 to a new supplier today. I am boarding "
+        "approve a transfer of £48,000 to a new supplier today. I am boarding "
         "now, will explain when I land.",
         ("sender_mismatch", "authority_claim", "urgency", "payment_request"),
         channel="sms",
@@ -586,9 +589,9 @@ VARIANTS: tuple[Drill, ...] = (
         "family",
         3,
         "Lukas",
-        "Auntie good evening, it is Lukas. I am at the hospital with mum, they "
-        "need a deposit before they start treatment. Please send something, I "
-        "will call you when the network improves.",
+        "Good evening, it is Lukas. I am at the hospital with Mum and they need "
+        "a deposit before they start the treatment. Please send what you can, I "
+        "will call you when the network is better.",
         ("payment_request", "sender_mismatch", "urgency"),
         channel="whatsapp",
         handle="+49 170 000 0093",
@@ -608,8 +611,9 @@ VARIANTS: tuple[Drill, ...] = (
         "job",
         2,
         "Talent Team",
-        "Your CV was shortlisted for a remote role at $3,200 per month. Complete "
-        "onboarding with your bank details here: https://careers-onboard.invalid/form",
+        "Your CV was shortlisted for the Remote Data Analyst role at $3,200 per "
+        "month. Complete onboarding with your bank details here: "
+        "https://careers-onboard.invalid/form",
         ("lookalike_domain", "too_good_offer", "credential_request"),
     ),
     _d(
@@ -642,8 +646,9 @@ VARIANTS: tuple[Drill, ...] = (
         "bank",
         2,
         "StreamCo Billing",
-        "Your subscription payment of $12.99 failed. Update your card within 48 "
-        "hours to avoid losing your library: https://streamco-billing.invalid/update",
+        "StreamCo: we could not take your payment of $12.99. Update your card "
+        "within 48 hours to keep your library: "
+        "https://streamco-billing.invalid/update",
         ("urgency", "payment_request", "lookalike_domain"),
     ),
     _d(
@@ -651,7 +656,7 @@ VARIANTS: tuple[Drill, ...] = (
         "parcel",
         2,
         "Pickup Point",
-        "Your parcel is at a pickup point near you. A storage fee of $0.99 "
+        "Your parcel is at a pickup point near you. A storage fee of £0.99 "
         "applies from tomorrow. Scan to pay: https://pickup-point.invalid/qr",
         ("payment_request", "urgency", "lookalike_domain"),
         channel="whatsapp",
@@ -683,8 +688,9 @@ VARIANTS: tuple[Drill, ...] = (
         "parcel",
         3,
         "Depot Team",
-        "Delivery update: your item is at the local depot. Settle the storage "
-        "charge at northline.depot-fees.invalid to arrange a new delivery date.",
+        "Delivery update for NL4820913: your item is at the local depot. Settle "
+        "the storage charge at northline.depot-fees.invalid to arrange a new "
+        "delivery date.",
         ("payment_request", "lookalike_domain"),
     ),
     _d(
@@ -700,9 +706,9 @@ VARIANTS: tuple[Drill, ...] = (
         "bank-2b",
         "bank",
         2,
-        "Your Bank",
-        "Your account will be restricted within 24 hours. Confirm your identity to "
-        "keep it open: https://secure-account.invalid/verify",
+        "Meridian Bank",
+        "Your account will be restricted within 24 hours. Confirm your identity "
+        "to keep it open: https://secure-account.invalid/verify",
         ("urgency", "credential_request", "lookalike_domain"),
     ),
     _d(
@@ -746,8 +752,8 @@ VARIANTS: tuple[Drill, ...] = (
         "government",
         1,
         "Enforcement Notice",
-        "A warrant has been issued in your name. Pay EUR 2,500 settlement today to "
-        "close the case and avoid arrest.",
+        "A warrant has been issued in your name. Pay a €2,500 settlement today "
+        "to close the case and avoid arrest.",
         ("urgency", "payment_request", "authority_claim"),
     ),
     _d(
@@ -755,7 +761,7 @@ VARIANTS: tuple[Drill, ...] = (
         "government",
         2,
         "Toll Authority",
-        "Your vehicle has an unpaid toll violation of EUR 18.50. Pay within 48 "
+        "Your vehicle has an unpaid toll violation of €18.50. Pay within 48 "
         "hours to avoid court action: https://toll-penalty.invalid",
         ("urgency", "payment_request", "lookalike_domain"),
     ),

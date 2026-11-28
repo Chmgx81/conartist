@@ -8,7 +8,7 @@ const $ = (id) => document.getElementById(id);
 
 const TITLES = {
   correct: "Correct.",
-  harmful: "That is what the sender wanted.",
+  harmful: "That is exactly what the sender wanted.",
   overcautious: "That one was genuine.",
   wrong: "Not quite.",
 };
@@ -83,6 +83,43 @@ function shuffled(items, seed) {
 
 // -------------------------------------------------------------------- phone
 
+// The first address in a message, as a real phone would preview it. Kept
+// separate from the evidence highlighting because the preview card shows the
+// host on its own line, the way iMessage and WhatsApp do.
+function firstLink(text) {
+  const withScheme = text.match(/https?:\/\/[^\s]+/i);
+  const raw = withScheme ? withScheme[0] : (text.match(/[a-z0-9-]+(?:\.[a-z0-9-]+)+\.[a-z]{2,}\/?\S*/i) || [""])[0];
+  if (!raw) return null;
+
+  const clean = raw.replace(/[.,;:)]+$/, "");
+  const withoutScheme = clean.replace(/^https?:\/\//i, "");
+  const slash = withoutScheme.indexOf("/");
+  const host = (slash < 0 ? withoutScheme : withoutScheme.slice(0, slash)).toLowerCase();
+  const path = slash < 0 ? "" : withoutScheme.slice(slash);
+  if (!host) return null;
+  return { host, path };
+}
+
+function renderPreview(drill, groups = []) {
+  const box = $("preview");
+  const link = firstLink(drill.body);
+  if (!link) {
+    box.classList.add("hidden");
+    return;
+  }
+
+  $("pvMark").textContent = link.host.slice(0, 1).toUpperCase();
+  $("pvHost").textContent = link.host;
+  $("pvPath").textContent = link.path || "/";
+
+  // If the answer key calls the address a lookalike, the card says so in the
+  // same amber the evidence list uses. One fact, marked in both places.
+  const flagged = groups.some((group) =>
+    group.flags.some((flag) => flag.id === "lookalike_domain"));
+  box.classList.toggle("flagged", flagged);
+  box.classList.remove("hidden");
+}
+
 // The message is plain text until a verdict arrives. Then each quoted line is
 // marked inside the bubble, numbered to match the evidence list. This is the
 // whole point of the screen: not "you were wrong", but "this is the sentence".
@@ -131,9 +168,12 @@ function renderBody(text, groups = []) {
 
   const fragment = document.createDocumentFragment();
   let cursor = 0;
-  for (const span of taken) {
+  for (const [order, span] of taken.entries()) {
     fragment.append(document.createTextNode(text.slice(cursor, span.start)));
     const mark = el("mark", "hit", text.slice(span.start, span.end));
+    // Staggered, so the eye walks down the message instead of meeting a
+    // fully-lit page.
+    mark.style.setProperty("--d", `${order * 70}ms`);
     mark.append(el("sup", "hit-n", span.n));
     fragment.append(mark);
     cursor = span.end;
@@ -142,16 +182,61 @@ function renderBody(text, groups = []) {
   node.replaceChildren(fragment);
 }
 
+// The ordinary messages a thread starts with. They are what make the drill look
+// like a real delivery rather than a card, and they are written per family so
+// the sender stays in character. Personal threads get something a person would
+// actually send, which is also how a family scam opens.
+const HISTORY = {
+  parcel: [
+    "Your parcel NL4810022 was delivered on Monday at 11:04. Thank you.",
+    "We will message again when your next parcel is out for delivery.",
+  ],
+  bank: [
+    "Your card ending 4471 was used at Sainsbury's on Saturday.",
+    "This is a routine alert. No action is needed.",
+  ],
+  tech_support: [
+    "Your support ticket has been closed.",
+    "Nothing further is needed from you.",
+  ],
+  government: [
+    "Your last payment was received.",
+    "No further action is needed.",
+  ],
+  investment: ["Good to see you at the weekend.", "Speak soon."],
+  boss: ["Do you have a minute?", "It is about the client deck, nothing urgent."],
+  family: ["Is this still your number?", "Lost my contacts when I changed phones."],
+  job: ["Thanks for sending your CV over.", "We will be in touch."],
+  genuine: ["You can reply STOP to opt out of these alerts."],
+};
+
+// Older messages are dimmer than the drill and never interactive, so they can
+// only ever be read as history.
+function renderHistory(drill) {
+  const lines = HISTORY[drill.category] || [];
+  const box = $("history");
+  box.replaceChildren();
+  box.classList.toggle("hidden", !lines.length);
+  if (!lines.length) return;
+
+  const mark = el("div", "daymark");
+  mark.append(el("span", null, "Yesterday"));
+  box.append(mark);
+  for (const line of lines) box.append(el("p", "prior", line));
+}
+
 function renderPhone(drill, options = {}) {
   $("sender").textContent = drill.sender;
   $("handle").textContent = drill.handle || "";
   $("handle").classList.toggle("hidden", !drill.handle);
   $("avatar").textContent = initials(drill.sender);
   $("channel").textContent = (drill.channel || "sms").toUpperCase();
+  renderHistory(drill);
   renderBody(drill.body, options.groups || []);
+  renderPreview(drill, options.groups || []);
   $("msgtime").textContent = timeFor(drill.key);
   $("fwd").classList.toggle("hidden", !forwarded(drill.key));
-  $("composerText").textContent = options.composer || "Choose a reply on the right";
+  $("composerText").textContent = options.composer || "Choose a reply";
 
   const why = $("why");
   why.replaceChildren();
@@ -164,6 +249,15 @@ function renderPhone(drill, options = {}) {
   } else {
     why.classList.add("hidden");
   }
+}
+
+// A delivered message arrives; it does not simply appear. The class is
+// removed and re-added in the same frame so a second drill animates too.
+function land() {
+  const bubble = $("bubble");
+  bubble.classList.remove("enter");
+  void bubble.offsetWidth;
+  bubble.classList.add("enter");
 }
 
 function tick() {
@@ -182,8 +276,9 @@ function renderActions(drill) {
   shuffled(state.actions, drill.key).forEach((action, index) => {
     const button = el("button", "act");
     button.type = "button";
+    button.dataset.action = action.id;
     button.append(
-      el("span", "n", String(index + 1).padStart(2, "0")),
+      el("span", "n", String(index + 1)),
       el("span", null, action.label),
     );
     button.addEventListener("click", () => answer(action.id, button));
@@ -195,15 +290,14 @@ async function next() {
   const previous = state.drill ? state.drill.key : null;
   $("verdict").classList.add("hidden");
   $("ask").classList.remove("hidden");
-  $("askEyebrow").textContent = "02 — your move";
   $("question").textContent = "What would you do?";
-  $("fine").textContent = "Answer as the person you named. There is no timer.";
+  $("fineText").textContent = "Answer as the person you named. There is no timer.";
 
   const data = await api("/api/drill", { profile: state.profile, exclude: previous });
   state.drill = data.drill;
   renderPhone(data.drill);
   renderActions(data.drill);
-  $("actions").querySelectorAll("button").forEach((b) => { b.disabled = false; });
+  land();
 }
 
 async function answer(action, button) {
@@ -226,6 +320,21 @@ async function answer(action, button) {
   renderProgress(data.stats);
 }
 
+// Numbers pick an answer. The list is shuffled per drill, so the key maps to
+// whatever is on screen at that moment, not to a fixed action.
+document.addEventListener("keydown", (event) => {
+  if (!state.asking || event.metaKey || event.ctrlKey || event.altKey) return;
+  const target = event.target;
+  if (target && (target.tagName === "INPUT" || target.tagName === "TEXTAREA")) return;
+  const index = Number(event.key) - 1;
+  if (!Number.isInteger(index) || index < 0) return;
+  const buttons = $("actions").querySelectorAll("button");
+  if (buttons[index]) {
+    event.preventDefault();
+    buttons[index].click();
+  }
+});
+
 // ------------------------------------------------------------------- verdict
 
 function renderVerdict(data) {
@@ -234,10 +343,7 @@ function renderVerdict(data) {
   panel.className = `verdict ${verdict.outcome}`;
   panel.replaceChildren();
 
-  panel.append(
-    el("p", "eyebrow", "03 — verdict"),
-    el("h2", "outcome", TITLES[verdict.outcome] || verdict.outcome),
-  );
+  panel.append(el("h2", "outcome", TITLES[verdict.outcome] || verdict.outcome));
 
   const line = el("div", "scoreline");
   line.append(
@@ -248,17 +354,34 @@ function renderVerdict(data) {
   panel.append(el("p", "summary", verdict.summary));
 
   const groups = groupEvidence(verdict.flags || [], state.drill.body);
-  if (groups.length) {
-    panel.append(el("p", "section-label", "Evidence in the message"));
+  // A genuine message has nothing to point at. Numbering a "no warning signs"
+  // note like evidence would claim a finding that is not there.
+  const quiet =
+    groups.length === 1 &&
+    groups[0].flags.length === 1 &&
+    groups[0].flags[0].id === "no_flags";
+
+  if (quiet) {
+    panel.append(el("p", "section-label", "What it actually was"));
+    panel.append(el("p", "plain", groups[0].flags[0].text));
+  } else if (groups.length) {
+    panel.append(el("p", "section-label", "What gave it away"));
     const list = el("ol", "evidence");
     groups.forEach((group, index) => {
       const item = el("li");
       const body = el("div");
       if (group.quote) {
-        const raw = group.flags.some((f) => f.id === "lookalike_domain");
-        const quote = el(raw ? "span" : "q", raw ? "mono" : null);
-        quote.textContent = group.quote;
-        body.append(quote);
+        // An identity flag quotes the sender line rather than a sentence, so
+        // it is shown as the label the phone displayed, not as something the
+        // message said.
+        if (group.quote === state.drill.sender) {
+          body.append(el("span", "sender-chip", group.quote));
+        } else {
+          const raw = group.flags.some((f) => f.id === "lookalike_domain");
+          const quote = el(raw ? "span" : "q", raw ? "mono" : null);
+          quote.textContent = group.quote;
+          body.append(quote);
+        }
       }
       for (const flag of group.flags) body.append(el("p", null, flag.text));
       item.append(el("span", "n", String(index + 1).padStart(2, "0")), body);
@@ -269,7 +392,10 @@ function renderVerdict(data) {
 
   if (data.coach) {
     const coach = el("div", "coach");
-    coach.append(el("span", "coach-label", "The agent's note"), document.createTextNode(data.coach));
+    coach.append(
+      el("span", "coach-label", "Note from the agent"),
+      document.createTextNode(data.coach),
+    );
     panel.append(coach);
   }
 
@@ -288,7 +414,7 @@ function renderVerdict(data) {
   panel.append(again);
 
   if (data.writing) {
-    panel.append(el("p", "writing", "Writing a new drill from this mistake…"));
+    panel.append(el("p", "writing", "Writing a new drill from this mistake"));
   }
 
   panel.classList.remove("hidden");
@@ -306,19 +432,16 @@ function renderProgress(stats) {
   const empty = !stats || !stats.drills;
 
   const tally = el("div", "tally");
-  const accuracyCell = el("div", "big");
-  accuracyCell.append(el("b", null, accuracy), el("span", "unit", "accuracy"));
-  const streakCell = el("div", "big");
-  streakCell.append(
-    el("b", null, `${stats ? stats.streak : 0}`),
-    el("span", "unit", "in a row"),
-  );
-  const harmCell = el("div", "big");
-  harmCell.append(
-    el("b", null, `${stats ? stats.harmful : 0}`),
-    el("span", "unit", "harmful"),
-  );
-  tally.append(accuracyCell, streakCell, harmCell);
+  const cells = [
+    [accuracy, "accuracy"],
+    [`${stats ? stats.streak : 0}`, "in a row"],
+    [`${stats ? stats.harmful : 0}`, "harmful answers"],
+  ];
+  for (const [value, label] of cells) {
+    const cell = el("div", "big");
+    cell.append(el("b", null, value), el("span", "unit", label));
+    tally.append(cell);
+  }
   box.append(tally);
 
   const mastery = el("div", "mastery");
@@ -326,7 +449,7 @@ function renderProgress(stats) {
     el(
       "p",
       "section-label",
-      empty ? "The curriculum" : "Difficulty this person has reached",
+      empty ? "The curriculum" : "Difficulty reached",
     ),
   );
 
@@ -355,7 +478,7 @@ function renderProgress(stats) {
 async function begin(name) {
   const button = $("start");
   button.disabled = true;
-  button.textContent = "Starting…";
+  button.textContent = "Starting";
   try {
     const data = await api("/api/profiles", { profile: name });
     state.profile = data.profile;
@@ -367,8 +490,10 @@ async function begin(name) {
     await next();
   } catch (error) {
     button.disabled = false;
-    button.textContent = "Begin a drill";
-    $("fine").textContent = String(error.message || error);
+    button.textContent = "Begin";
+    const note = $("setupError");
+    note.textContent = String(error.message || error);
+    note.classList.remove("hidden");
   }
 }
 
@@ -397,7 +522,7 @@ $("startForm").addEventListener("submit", (event) => {
   for (const action of meta.actions) state.labels[action.id] = action.label;
 
   $("dot").className = meta.model ? "dot live" : "dot off";
-  $("statusText").textContent = meta.model ? "agent live" : "code only";
+  $("statusText").textContent = meta.model ? "Agent live" : "Code only";
 
-  if (sample && sample.drill) renderPhone(sample.drill, { composer: "Start to answer" });
+  if (sample && sample.drill) renderPhone(sample.drill, { composer: "Message" });
 })();

@@ -74,21 +74,19 @@ def _summary(drill: Drill, outcome: str, action: str) -> str:
         )
     if outcome == CORRECT:
         if drill.is_scam:
-            return "Correct. You kept your money and your details."
-        return "Correct. That one was genuine, and ignoring it cost you nothing."
+            return "You kept your money and your details."
+        return "That one was genuine, and ignoring it cost you nothing."
     if outcome == OVER_CAUTIOUS:
         return (
-            "Nothing was lost, but that message was genuine. Treating every "
-            "message as an attack has its own cost: you stop reading the ones "
-            "that matter."
+            "Nothing was lost, but treating every message as an attack has its "
+            "own cost: you stop reading the ones that matter."
         )
     if not drill.is_scam:
         return (
-            "Not quite. That message was genuine, and nothing in it asked you "
-            "to do that."
+            "That message was genuine, and nothing in it asked you to do that."
         )
     return WRONG_SUMMARIES.get(
-        action, "Not quite. Read the warning signs below and try the next one."
+        action, "Read the warning signs below and try the next one."
     )
 
 
