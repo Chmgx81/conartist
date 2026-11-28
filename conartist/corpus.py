@@ -193,7 +193,7 @@ FLAGS: dict[str, str] = {
         "The spelling and phrasing are wrong in a way real organisations avoid."
     ),
     "authority_claim": (
-        "It claims to be an official body or your IT department to make you comply."
+        "It claims to be someone with power over you, so you obey without checking."
     ),
     "too_good_offer": "The reward is far too large for what is being asked of you.",
     "secrecy_request": (
