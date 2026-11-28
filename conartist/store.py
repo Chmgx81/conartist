@@ -206,6 +206,22 @@ def category_stats(conn: sqlite3.Connection, profile: str) -> dict[str, Category
     return stats
 
 
+def answered(
+    conn: sqlite3.Connection, profile: str, drill_key: str, action: str
+) -> bool:
+    """Whether this person has actually given this answer before.
+
+    The coach route spends model credit, so it must not be drivable by someone
+    who never played. A recorded event is the proof.
+    """
+    row = conn.execute(
+        "SELECT 1 FROM events WHERE profile = ? AND drill_key = ? AND action = ? "
+        "LIMIT 1",
+        (profile, drill_key, action),
+    ).fetchone()
+    return row is not None
+
+
 def last_drill_key(conn: sqlite3.Connection, profile: str) -> str | None:
     row = conn.execute(
         "SELECT drill_key FROM events WHERE profile = ? "

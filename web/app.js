@@ -16,6 +16,7 @@ const TITLES = {
 const state = {
   profile: null,
   drill: null,
+  turn: 0,
   chosen: "",
   actions: [],
   labels: {},
@@ -314,6 +315,7 @@ function renderActions(drill) {
 }
 
 async function next() {
+  state.turn += 1;
   const previous = state.drill ? state.drill.key : null;
   $("verdict").classList.add("hidden");
   $("actions").classList.remove("hidden");
@@ -346,15 +348,50 @@ async function answer(action, button) {
     groups: groupEvidence(data.verdict.flags || [], state.drill.body),
   });
   $("body").classList.add("graded");
+  const turn = state.turn;
+  const key = state.drill.key;
   // The chosen row settles before the panel is replaced, so the answer reads
   // as an action that was taken rather than a page that jumped.
   window.setTimeout(() => {
+    if (turn !== state.turn) return;
     renderVerdict(data);
     renderProgress(data.stats);
     // On a phone the verdict lands below the fold, and an answer that appears
     // to do nothing is the worst state this screen can be in.
     reveal("verdict");
+    loadCoach(turn, key, action, data.verdict);
   }, 140);
+}
+
+// The coach is a second request on purpose: the marked message, the evidence
+// and the safe answer are all code and must not wait for a language model.
+async function loadCoach(turn, key, action, verdict) {
+  const slot = $("verdict").querySelector(".coach-slot");
+  if (!slot || verdict.outcome === "correct") return;
+
+  slot.append(el("p", "writing", "The agent is reading your answer"));
+  let coach = null;
+  try {
+    const data = await api("/api/coach", {
+      profile: state.profile,
+      key,
+      action,
+    });
+    coach = data.coach;
+  } catch (error) {
+    coach = null;
+  }
+  // A late answer belongs to a drill that is no longer on screen.
+  if (turn !== state.turn) return;
+  slot.replaceChildren();
+  if (!coach) return;
+
+  const box = el("div", "coach");
+  box.append(
+    el("span", "coach-label", "The agent wrote"),
+    document.createTextNode(coach),
+  );
+  slot.append(box);
 }
 
 // Numbers pick an answer. The list is shuffled per drill, so the key maps to
@@ -434,14 +471,9 @@ function renderVerdict(data) {
     panel.append(list);
   }
 
-  if (data.coach) {
-    const coach = el("div", "coach");
-    coach.append(
-      el("span", "coach-label", "The agent wrote"),
-      document.createTextNode(data.coach),
-    );
-    panel.append(coach);
-  }
+  // The explanation arrives after the verdict, in its own request, because
+  // the model takes about a second and the grade takes twelve milliseconds.
+  panel.append(el("div", "coach-slot"));
 
   const expected = verdict.expected
     .map((id) => state.labels[id] || id)

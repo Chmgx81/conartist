@@ -213,10 +213,14 @@ class Handler(BaseHTTPRequestHandler):
                 action = str(payload.get("action"))
                 store.record(conn, name, drill, action, verdict.outcome, verdict.score)
 
-                # A miss is a signal about this one person, and the agent acts
-                # on it: it writes a fresh wording of the same trick. The thread
-                # starts before the coach call, so the model is already working
-                # while the explanation is being written.
+                # The grade is code and takes microseconds, so it goes back
+                # immediately. The explanation is the model's job and costs
+                # about a second; it is fetched by its own request once the
+                # verdict is already on screen.
+                #
+                # A miss is also a signal about this one person, and the agent
+                # acts on it: it writes a fresh wording of the same trick, on a
+                # background thread, so nothing waits for it.
                 writing = _maybe_write(drill, name, verdict.outcome)
 
                 return _json(
@@ -224,11 +228,21 @@ class Handler(BaseHTTPRequestHandler):
                     200,
                     {
                         "verdict": verdict.public(),
-                        "coach": coach.coach(drill, verdict),
                         "stats": _summary(conn, name),
                         "writing": writing,
                     },
                 )
+
+            if path == "/api/coach":
+                name = _profile(payload)
+                drill = drills.drill_by_key(conn, str(payload.get("key", "")))
+                action = str(payload.get("action", ""))
+                # Only an answer that was actually recorded can be explained.
+                # Without this the route is an open proxy to somebody's model.
+                if not store.answered(conn, name, drill.key, action):
+                    return _json(self, 409, {"coach": None})
+                verdict = grading.grade(drill, action)
+                return _json(self, 200, {"coach": coach.coach(drill, verdict)})
         except KeyError:
             return _json(self, 400, {"error": "unknown drill"})
         except ValueError as exc:

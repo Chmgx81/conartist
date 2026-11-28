@@ -106,6 +106,52 @@ def test_harmful_answer_scores_zero_and_returns_the_key(base_url):
     assert result["verdict"]["flags"]
 
 
+def test_answer_never_calls_the_model(base_url, monkeypatch):
+    """The grade is code. If a model call creeps back into this route, the
+    verdict goes back to waiting a second for an explanation nobody asked for.
+    """
+
+    def explode(*args, **kwargs):
+        raise AssertionError("/api/answer reached the model")
+
+    monkeypatch.setattr(coach.model, "complete", explode)
+    _post(f"{base_url}/api/profiles", {"profile": "Speed"})
+    drill = _post(f"{base_url}/api/drill", {"profile": "Speed"})["drill"]
+    result = _post(
+        f"{base_url}/api/answer",
+        {"profile": "Speed", "key": drill["key"], "action": "pay"},
+    )
+    assert result["verdict"]["score"] == 0
+
+
+def test_coach_refuses_an_answer_that_was_never_given(base_url):
+    _post(f"{base_url}/api/profiles", {"profile": "Stranger"})
+    drill = _post(f"{base_url}/api/drill", {"profile": "Stranger"})["drill"]
+    with pytest.raises(urllib.error.HTTPError) as err:
+        _post(
+            f"{base_url}/api/coach",
+            {"profile": "Stranger", "key": drill["key"], "action": "pay"},
+        )
+    assert err.value.code == 409
+
+
+def test_coach_answers_once_the_answer_is_recorded(base_url, monkeypatch):
+    monkeypatch.setattr(
+        coach.model, "complete", lambda *a, **k: "The fee was the tell."
+    )
+    _post(f"{base_url}/api/profiles", {"profile": "Coach"})
+    drill = _post(f"{base_url}/api/drill", {"profile": "Coach"})["drill"]
+    _post(
+        f"{base_url}/api/answer",
+        {"profile": "Coach", "key": drill["key"], "action": "pay"},
+    )
+    result = _post(
+        f"{base_url}/api/coach",
+        {"profile": "Coach", "key": drill["key"], "action": "pay"},
+    )
+    assert result["coach"] == "The fee was the tell."
+
+
 def test_unknown_drill_is_rejected(base_url):
     with pytest.raises(urllib.error.HTTPError) as err:
         _post(
