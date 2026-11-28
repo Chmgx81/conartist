@@ -95,6 +95,9 @@ evidence rail that quotes the sentence rather than summarising it.
 
 ## D11 — Three voices, and a thread that was already running (2026-11-28)
 
+The type rule here is superseded by D13. The thread, the numbering, and the dead
+composer still hold.
+
 The first UI read as generated: three numbered feature bullets, mono uppercase
 eyebrow labels, cold grey, a message floating in a card. All of that is the
 house style of a landing page nobody remembers.
@@ -111,12 +114,6 @@ same sender, a `Yesterday` divider, then the drill. A message that arrives out o
 nowhere is a card; a message in a thread is a phone. The composer at the bottom
 is a prop and never accepts typing — the answer is always one of the six
 actions, and the field says so.
-
-Instrument Serif is self-hosted (four woff2 subsets, 67 KB, SIL OFL, licence in
-`web/fonts/OFL.txt`). Judges must see the same page on a machine that has never
-loaded the font, and a warm serif falling back to Georgia changes the whole
-impression. The `latin-ext` subsets are there so an accented name in a drill
-still sets in the same face.
 
 ## D12 — The connector is a bring-your-own-key OpenRouter one (2026-11-28)
 
@@ -141,3 +138,45 @@ Two things that only surfaced when a real connector existed:
   which words would carry them; and its link example rendered as
   `pay-.invalid`. After the rewrite, nine of ten samples pass the checks and
   the one that fails fails for a real reason (a missing misspelling cue).
+
+## D13 — The page is a worksheet, not a landing page (2026-11-28)
+
+The second UI was built before there was any evidence about the field, and it
+showed: a dark editorial page that looked like a manifesto, a headline about
+confidence tricks rather than about the person holding the phone, and a sample
+message that could not be read because it sat behind the fold of a dark page.
+The owner's verdict was blunt and correct — it was not easy to understand.
+
+What replaced it, and why:
+
+- **One column, 560px, light.** Warm off-white ground, a white card for the
+  message. A phone screen in daylight is light, and a worksheet is what this
+  actually is. A judge has to understand the product in five seconds, and the
+  fastest way to do that is to show the thing itself: a text message, then six
+  answers, then a marked response.
+- **The headline states the mechanic, not the metaphor.** "Your family gets the
+  text. You answer it." The old one described the scam industry to a visitor who
+  had not yet seen a single drill.
+- **Two voices.** Sans for every human word, mono for machine facts. The serif
+  is gone, and with it 67 KB of webfont, a preload, four routes in the server,
+  and the fallback mismatch that a judge's machine would have seen. A single
+  16px logotype does not justify any of that. The hook mark carries the identity.
+- **The marked page is the whole idea.** After an answer, the rest of the
+  message steps back to grey and only the flagged sentences stay in ink, with
+  small superscript numbers that match the numbered evidence list underneath.
+  That is the product in one glance: the text was always telling you, and code
+  can point at the exact line.
+- **One animation per event, 140–300 ms.** The message lands, the rule under the
+  verdict draws once, the evidence rows arrive in order. Nothing loops. The
+  pending-explain dot is still, because a throb would be decoration on a page
+  whose whole claim is that it does not decorate.
+- **Every tap ends somewhere visible.** The verdict scrolls into view when it
+  would otherwise land below the fold, and the next message scrolls the phone
+  back. The worst state this screen can be in is a tap that looks like it did
+  nothing.
+- **Legibility floor.** No functional text below 11px, and the third ink is
+  darkened until the small mono labels clear 4.5:1 on the ground.
+
+One consequence worth recording: the page now has no page-level brand colour and
+no display face, so the demo video has to carry the personality instead. That is
+the right trade for a five-second comprehension test.
