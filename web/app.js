@@ -324,9 +324,13 @@ async function next() {
   renderQuestion();
 
   const data = await api("/api/drill", { profile: state.profile, exclude: previous });
+  // The server owns the name it stored and the standing after this drill, so
+  // one request settles both. Two round trips to the proxy are not free.
+  state.profile = data.profile;
   state.drill = data.drill;
   renderPhone(data.drill);
   renderActions(data.drill);
+  renderProgress(data.stats);
   land();
   reveal("bubble");
 }
@@ -553,17 +557,18 @@ async function begin(name) {
   button.disabled = true;
   button.textContent = "Starting";
   try {
-    const data = await api("/api/profiles", { profile: name });
-    state.profile = data.profile;
-    localStorage.setItem("conartist.profile", state.profile);
+    state.profile = name;
     $("setup").classList.add("hidden");
     $("caption").classList.add("hidden");
     $("run").classList.remove("hidden");
     renderQuestion();
-    const stats = await api("/api/stats?profile=" + encodeURIComponent(state.profile));
-    renderProgress(stats);
+    // One request: the profile is created by the drill that is served for it.
     await next();
+    localStorage.setItem("conartist.profile", state.profile);
   } catch (error) {
+    $("run").classList.add("hidden");
+    $("setup").classList.remove("hidden");
+    $("caption").classList.remove("hidden");
     button.disabled = false;
     button.textContent = "Begin";
     const note = $("setupError");

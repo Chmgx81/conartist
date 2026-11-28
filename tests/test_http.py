@@ -152,6 +152,25 @@ def test_coach_answers_once_the_answer_is_recorded(base_url, monkeypatch):
     assert result["coach"] == "The fee was the tell."
 
 
+def test_a_drill_carries_the_standing_and_the_stored_name(base_url):
+    """Starting a person used to be three round trips to the proxy: create,
+    fetch the scoreboard, fetch a drill. It is one now, so it must carry all
+    three answers.
+    """
+    result = _post(f"{base_url}/api/drill", {"profile": "  Ada  "})
+    assert result["profile"] == "Ada"
+    assert result["drill"]["key"]
+    assert result["stats"]["drills"] == 0
+
+    _post(
+        f"{base_url}/api/answer",
+        {"profile": "Ada", "key": result["drill"]["key"], "action": "report"},
+    )
+    after = _post(f"{base_url}/api/drill", {"profile": "Ada"})
+    assert after["stats"]["drills"] == 1
+    assert after["stats"]["categories"]
+
+
 def test_unknown_drill_is_rejected(base_url):
     with pytest.raises(urllib.error.HTTPError) as err:
         _post(

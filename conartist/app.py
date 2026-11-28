@@ -14,7 +14,7 @@ import sqlite3
 import threading
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
-from urllib.parse import parse_qs, urlparse
+from urllib.parse import urlparse
 
 from . import coach, drills, grading, model, scheduler, store
 from .corpus import ACTIONS, BY_KEY, CATEGORY_LABELS, Drill
@@ -173,11 +173,6 @@ class Handler(BaseHTTPRequestHandler):
             return _json(
                 self, 200, {"profiles": store.list_profiles(store.thread_conn())}
             )
-        if path == "/api/stats":
-            name = (parse_qs(urlparse(self.path).query).get("profile") or [""])[0]
-            if not NAME_RE.match(name):
-                return _json(self, 400, {"error": "bad profile name"})
-            return _json(self, 200, _summary(store.thread_conn(), name))
         return _json(self, 404, {"error": "not found"})
 
     def do_POST(self) -> None:  # noqa: N802 - BaseHTTPRequestHandler API
@@ -204,7 +199,18 @@ class Handler(BaseHTTPRequestHandler):
                 drill = drills.choose(
                     conn, name, exclude=exclude if isinstance(exclude, str) else None
                 )
-                return _json(self, 200, {"drill": drill.public()})
+                # The standing comes with the drill. Starting a person and
+                # fetching the scoreboard were two round trips to the proxy for
+                # no reason: one message is one request.
+                return _json(
+                    self,
+                    200,
+                    {
+                        "drill": drill.public(),
+                        "profile": name,
+                        "stats": _summary(conn, name),
+                    },
+                )
 
             if path == "/api/answer":
                 name = _profile(payload)
