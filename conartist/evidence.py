@@ -21,12 +21,9 @@ from __future__ import annotations
 
 import re
 
-from .corpus import FLAG_CUES, cue_pattern
+from .corpus import DOMAIN_RE, FLAG_CUES, cue_pattern
 
 SENTENCE_SPLIT = re.compile(r"(?<=[.!?])\s+")
-# The address as it appears, with or without a scheme. A message that says
-# "settle it at brand.fees.invalid" is still showing you a host.
-HOST_RE = re.compile(r"(?:https?://)?([a-z0-9-]+(?:\.[a-z0-9-]+)+)", re.IGNORECASE)
 MAX_QUOTE = 118
 
 # Flags whose evidence is the sender line, not a sentence in the body.
@@ -54,8 +51,10 @@ def quote(body: str, handle: str, flag: str, sender: str = "") -> str:
         return handle or sender
 
     if flag == "lookalike_domain":
-        for found in HOST_RE.finditer(body):
-            host = found.group(1)
+        # re.findall is typed as list[Any]: the stub cannot know whether the
+        # pattern has groups. This one does not.
+        hosts: list[str] = DOMAIN_RE.findall(body)
+        for host in hosts:
             if host.lower().endswith(".invalid"):
                 return host
         return ""

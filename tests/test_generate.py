@@ -8,6 +8,7 @@ number, and a rejected body leaves no trace.
 from __future__ import annotations
 
 import random
+import sqlite3
 
 import pytest
 
@@ -54,6 +55,39 @@ def test_a_well_formed_body_is_accepted():
 def test_a_link_outside_the_reserved_tld_is_rejected():
     body = GOOD_PARCEL.replace(".invalid", ".top")
     assert generate.check(body, PARCEL) == "real domain"
+
+
+@pytest.mark.parametrize(
+    "url",
+    [
+        # Both read as ".invalid" to a substring check and both open evil.com.
+        "https://evil.com?.invalid/pay",
+        "https://x.invalid@evil.com/pay",
+        "https://evil.com/.invalid/pay",
+    ],
+)
+def test_a_url_that_only_reads_like_the_reserved_tld_is_rejected(url):
+    body = (
+        "Parcel NL7712090 is held. A handling fee of $21.00 is due before 6pm. "
+        f"Settle it at {url}"
+    )
+    assert generate.check(body, PARCEL) == "real domain"
+
+
+def test_a_bare_real_domain_is_rejected_even_when_no_link_is_expected():
+    body = (
+        "Your statement for October is ready in the app. Nothing to do. "
+        "Questions go to meridian-bank.com"
+    )
+    assert generate.check(body, BY_KEY["legit-bank"]) == "real domain"
+
+
+def test_a_bare_reserved_host_is_allowed():
+    body = (
+        "Parcel NL7712090 is held. A handling fee of $21.00 is due before 6pm. "
+        "Settle it at northline-fees.invalid/pay"
+    )
+    assert generate.check(body, PARCEL) is None
 
 
 def test_a_missing_link_is_rejected_when_the_template_flags_one():
@@ -119,8 +153,8 @@ def test_a_body_equal_to_the_template_is_rejected():
 
 def test_every_written_drill_also_uses_the_reserved_tld():
     for drill in VARIANTS:
-        for host in generate.HOST_RE.findall(drill.body):
-            assert host.endswith(".invalid"), drill.key
+        for host in generate.hosts(drill.body):
+            assert host.endswith(".invalid"), f"{drill.key}: {host}"
 
 
 # --- turning a model reply into a drill ----------------------------------
@@ -193,6 +227,59 @@ def test_selection_can_return_a_stored_drill(conn):
     rng = random.Random(11)
     picks = [drills.choose(conn, "Mum", rng).origin for _ in range(200)]
     assert "generated" in picks
+
+
+def test_a_stored_drill_keeps_how_it_arrived(conn):
+    written = _drill(channel="whatsapp", handle="+44 7700 900 155")
+    assert store.save_variant(conn, written) is True
+
+    back = drills.drill_by_key(conn, written.key)
+    assert (back.channel, back.handle) == ("whatsapp", "+44 7700 900 155")
+
+
+def test_a_drill_written_for_one_person_stays_off_the_shared_shelf(conn):
+    """Mum's message must never appear to Dad with someone else's reason."""
+    personal = _drill(key="gen-for-mum", reason="New wording of the parcel trick.")
+    assert store.save_variant(conn, personal, target_profile="Mum") is True
+
+    assert store.load_variants(conn) == []
+    assert scheduler.thin_slots(conn) == list(scheduler.SLOTS)
+    assert store.pending_target(conn, "Mum").key == personal.key
+
+    store.ensure_profile(conn, "Dad")
+    seen = {drills.choose(conn, "Dad", random.Random(n)).key for n in range(40)}
+    assert personal.key not in seen
+
+
+def test_an_old_database_gains_the_new_columns(tmp_path):
+    """A Sprite that has been running keeps its database, so a new column has
+    to be added in place instead of asking the owner to start over."""
+    path = tmp_path / "old.db"
+    old = sqlite3.connect(path)
+    old.executescript(
+        """
+        CREATE TABLE variants (
+            key TEXT PRIMARY KEY, category TEXT NOT NULL, level INTEGER NOT NULL,
+            sender TEXT NOT NULL, body TEXT NOT NULL, flags TEXT NOT NULL,
+            safe_actions TEXT NOT NULL, origin TEXT NOT NULL, created_at REAL NOT NULL
+        );
+        """
+    )
+    old.execute(
+        """INSERT INTO variants
+               (key, category, level, sender, body, flags, safe_actions,
+                origin, created_at)
+           VALUES ('old-1', 'parcel', 1, 'SpeedPost', ?, '["urgency"]',
+                   '["ignore"]', 'generated', 1.0)""",
+        (GOOD_PARCEL,),
+    )
+    old.commit()
+    old.close()
+
+    conn = store.connect(path)
+    back = drills.drill_by_key(conn, "old-1")
+    assert back.channel == "sms"
+    assert back.handle == ""
 
 
 def test_unknown_key_raises(conn):

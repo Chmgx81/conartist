@@ -20,15 +20,15 @@ from __future__ import annotations
 
 import hashlib
 import re
+from urllib.parse import urlsplit
 
 from . import model
-from .corpus import FLAG_CUES, Drill, cue_pattern
+from .corpus import DOMAIN_RE, FLAG_CUES, Drill, cue_pattern
 
 MIN_LENGTH = 40
 MAX_LENGTH = 320
 
 URL_RE = re.compile(r"https?://\S+", re.IGNORECASE)
-HOST_RE = re.compile(r"https?://([^\s/]+)", re.IGNORECASE)
 DIGIT_RUN_RE = re.compile(r"\d[\d\s-]{8,}")
 SYNTHETIC_TLD = ".invalid"
 
@@ -75,6 +75,27 @@ def _has_cue(body: str, flag: str) -> bool:
     return any(cue_pattern(cue).search(body) for cue in cues)
 
 
+def hosts(body: str) -> list[str]:
+    """Every host the text names, parsed the way a browser would parse it.
+
+    A substring check is not enough: ``https://evil.com?.invalid/pay`` and
+    ``https://x.invalid@evil.com`` both end in ``.invalid`` as text and both
+    open evil.com in a browser. So a URL is parsed, and anything left after the
+    URLs are removed that still looks like a domain is a bare host, which
+    counts too.
+    """
+    found: list[str] = []
+    remainder = body
+    for url in URL_RE.findall(body):
+        remainder = remainder.replace(url, " ", 1)
+        try:
+            found.append(urlsplit(url).hostname or "")
+        except ValueError:
+            found.append("")
+    found.extend(DOMAIN_RE.findall(remainder))
+    return found
+
+
 def check(body: str, template: Drill) -> str | None:
     """Return None if the body is acceptable, else the reason it is not."""
     if not MIN_LENGTH <= len(body) <= MAX_LENGTH:
@@ -86,14 +107,14 @@ def check(body: str, template: Drill) -> str | None:
     if any(mark in body for mark in ("*", "_", "#", "|")):
         return "markdown"
 
-    hosts = HOST_RE.findall(body)
-    for host in hosts:
-        if not host.lower().endswith(SYNTHETIC_TLD):
+    named = hosts(body)
+    for host in named:
+        if not host or not host.lower().endswith(SYNTHETIC_TLD):
             return "real domain"
     wants_link = "lookalike_domain" in template.flags
-    if wants_link and not hosts:
+    if wants_link and not named:
         return "missing link"
-    if not wants_link and hosts:
+    if not wants_link and named:
         return "unexpected link"
 
     # Cues are read from the prose only: a word that appears in a URL path says

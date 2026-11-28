@@ -54,7 +54,9 @@ CREATE TABLE IF NOT EXISTS variants (
     origin       TEXT NOT NULL,
     created_at   REAL NOT NULL,
     reason       TEXT NOT NULL DEFAULT '',
-    target_profile TEXT NOT NULL DEFAULT ''
+    target_profile TEXT NOT NULL DEFAULT '',
+    channel      TEXT NOT NULL DEFAULT 'sms',
+    handle       TEXT NOT NULL DEFAULT ''
 );
 """
 
@@ -64,6 +66,8 @@ CREATE TABLE IF NOT EXISTS variants (
 MIGRATIONS: tuple[tuple[str, str], ...] = (
     ("reason", "TEXT NOT NULL DEFAULT ''"),
     ("target_profile", "TEXT NOT NULL DEFAULT ''"),
+    ("channel", "TEXT NOT NULL DEFAULT 'sms'"),
+    ("handle", "TEXT NOT NULL DEFAULT ''"),
 )
 
 
@@ -118,6 +122,20 @@ def thread_conn(db_path: Path | str | None = None) -> sqlite3.Connection:
         _local.conn = cached
         _local.path = str(path)
     return cached
+
+
+def close_thread_conn() -> None:
+    """Release this thread's connection.
+
+    The HTTP server gives every request its own thread, so the cached
+    connection would otherwise live until the garbage collector noticed. One
+    request, one connection, closed on the way out.
+    """
+    conn = getattr(_local, "conn", None)
+    if conn is not None:
+        conn.close()
+    _local.conn = None
+    _local.path = None
 
 
 def ensure_profile(conn: sqlite3.Connection, name: str) -> None:
@@ -204,8 +222,8 @@ def save_variant(
     cursor = conn.execute(
         """INSERT OR IGNORE INTO variants
                (key, category, level, sender, body, flags, safe_actions,
-                origin, created_at, reason, target_profile)
-           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
+                origin, created_at, reason, target_profile, channel, handle)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
         (
             drill.key,
             drill.category,
@@ -218,6 +236,8 @@ def save_variant(
             time.time(),
             drill.reason,
             target_profile,
+            drill.channel,
+            drill.handle,
         ),
     )
     conn.commit()
@@ -235,19 +255,25 @@ def _row_to_drill(row: sqlite3.Row) -> Drill:
         safe_actions=tuple(json.loads(row["safe_actions"])),
         is_scam=True,
         origin=row["origin"],
+        channel=row["channel"],
+        handle=row["handle"],
         reason=row["reason"],
     )
 
 
 def load_variants(conn: sqlite3.Connection, category: str | None = None) -> list[Drill]:
-    """Stored generated drills, oldest first."""
-    if category is None:
-        rows = conn.execute("SELECT * FROM variants ORDER BY created_at").fetchall()
-    else:
-        rows = conn.execute(
-            "SELECT * FROM variants WHERE category = ? ORDER BY created_at",
-            (category,),
-        ).fetchall()
+    """The shared shelf of generated drills, oldest first.
+
+    A drill written for one person is not on the shelf: serving it to someone
+    else would show them a message that says it was written for another
+    learner. Those are reached through ``pending_target`` instead.
+    """
+    sql = "SELECT * FROM variants WHERE target_profile = ''"
+    params: tuple[object, ...] = ()
+    if category is not None:
+        sql += " AND category = ?"
+        params = (category,)
+    rows = conn.execute(sql + " ORDER BY created_at", params).fetchall()
     return [_row_to_drill(row) for row in rows]
 
 

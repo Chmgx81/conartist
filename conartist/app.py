@@ -10,6 +10,7 @@ import json
 import logging
 import os
 import re
+import sqlite3
 import threading
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
@@ -73,14 +74,14 @@ def _read_json(handler: BaseHTTPRequestHandler) -> dict[str, object]:
     return payload
 
 
-def _summary(conn: object, profile: str) -> dict[str, object]:
+def _summary(conn: sqlite3.Connection, profile: str) -> dict[str, object]:
     """The scoreboard, plus the difficulty the person has reached.
 
     Level is a selection rule (``drills.level_for``), so it is computed here
     rather than stored twice. The browser only draws it.
     """
-    data = store.summary(conn, profile)  # type: ignore[arg-type]
-    stats = store.category_stats(conn, profile)  # type: ignore[arg-type]
+    data = store.summary(conn, profile)
+    stats = store.category_stats(conn, profile)
     data["levels"] = {
         category: drills.level_for(stat.streak) for category, stat in stats.items()
     }
@@ -104,6 +105,11 @@ def _maybe_write(drill: Drill, profile: str, outcome: str) -> bool:
     if outcome not in ("harmful", "wrong") or not drill.is_scam:
         return False
 
+    # One waiting message per person. Checking here costs a local read; the
+    # alternative is a thread and a model call for a drill nobody will see.
+    if store.pending_target(store.thread_conn(), profile) is not None:
+        return False
+
     label = CATEGORY_LABELS.get(drill.category, drill.category).lower()
     reason = f"New wording of the {label} trick you just missed."
     # Nothing on the request path may wait for the model. ``targeted`` asks the
@@ -123,7 +129,17 @@ class Handler(BaseHTTPRequestHandler):
     def log_message(self, fmt: str, *args: object) -> None:
         log.info("%s %s", self.address_string(), fmt % args)
 
+    # Every request runs on its own thread, so its database connection is
+    # opened for that request and closed on the way out. A SQLite connection
+    # cannot be shared across threads, and the cache in ``store`` never sees
+    # the same thread twice.
     def do_GET(self) -> None:  # noqa: N802 - BaseHTTPRequestHandler API
+        try:
+            self._get()
+        finally:
+            store.close_thread_conn()
+
+    def _get(self) -> None:
         path = urlparse(self.path).path
         if path in STATIC_FILES:
             return self._serve_static(path)
@@ -165,6 +181,12 @@ class Handler(BaseHTTPRequestHandler):
         return _json(self, 404, {"error": "not found"})
 
     def do_POST(self) -> None:  # noqa: N802 - BaseHTTPRequestHandler API
+        try:
+            self._post()
+        finally:
+            store.close_thread_conn()
+
+    def _post(self) -> None:
         path = urlparse(self.path).path
         try:
             payload = _read_json(self)

@@ -12,6 +12,10 @@ from . import model
 from .corpus import Drill
 from .grading import Verdict
 
+# The coach runs while the person is waiting, so it gets a short leash and no
+# free-model retry. The grade is already decided; this text is a nice-to-have.
+COACH_TIMEOUT = 6.0
+
 # How the code's outcome reads in a sentence given to the model.
 OUTCOME_PHRASES: dict[str, str] = {
     "harmful": "they did what the sender wanted",
@@ -34,4 +38,4 @@ def coach(drill: Drill, verdict: Verdict) -> str | None:
         "Write two sentences: what this pattern was, and one thing to do "
         "instead next time. Do not repeat the message back."
     )
-    return model.complete(prompt, max_tokens=120)
+    return model.complete(prompt, max_tokens=120, timeout=COACH_TIMEOUT, fallback=False)

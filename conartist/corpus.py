@@ -211,6 +211,13 @@ FLAGS: dict[str, str] = {
 }
 
 
+# A host as it appears in prose, with or without a scheme. The last label must
+# be letters, so an amount such as "1.85" is not mistaken for a domain.
+DOMAIN_RE: re.Pattern[str] = re.compile(
+    r"[a-z0-9-]+(?:\.[a-z0-9-]+)*\.[a-z]{2,}", re.IGNORECASE
+)
+
+
 def cue_pattern(cue: str) -> re.Pattern[str]:
     """A whole word, plus the inflections that keep the same meaning.
 

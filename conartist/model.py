@@ -156,7 +156,9 @@ def _free_model(base: str) -> str | None:
     return None
 
 
-def _chat(base: str, model_id: str, prompt: str, max_tokens: int) -> str | None:
+def _chat(
+    base: str, model_id: str, prompt: str, max_tokens: int, timeout: float
+) -> str | None:
     body = json.dumps(
         {
             "model": model_id,
@@ -176,7 +178,7 @@ def _chat(base: str, model_id: str, prompt: str, max_tokens: int) -> str | None:
         method="POST",
     )
     try:
-        with urllib.request.urlopen(request, timeout=REQUEST_TIMEOUT) as response:  # noqa: S310
+        with urllib.request.urlopen(request, timeout=timeout) as response:  # noqa: S310
             payload = json.loads(response.read().decode())
         message = payload["choices"][0]["message"]["content"]
     except (
@@ -194,26 +196,35 @@ def _chat(base: str, model_id: str, prompt: str, max_tokens: int) -> str | None:
     return cleaned or None
 
 
-def complete(prompt: str, *, max_tokens: int = 160) -> str | None:
+def complete(
+    prompt: str,
+    *,
+    max_tokens: int = 160,
+    timeout: float = REQUEST_TIMEOUT,
+    fallback: bool = True,
+) -> str | None:
     """One chat completion, or None. Never raises.
 
-    Retries once on a free model if the paid one fails, which covers an
-    unfunded account without hiding the failure from the logs.
+    ``fallback`` retries once on a free model when the paid one fails, which
+    covers an unfunded account. A caller on a request path turns it off: a
+    second attempt is a second wait, and the drill that has just been written
+    is worth more than the retry.
     """
     found = connection()
     if not found:
         return None
     _label, base = found
 
-    written = _chat(base, PRIMARY_MODEL, prompt, max_tokens)
+    written = _chat(base, PRIMARY_MODEL, prompt, max_tokens, timeout)
     if written is not None:
         return written
 
-    spare = _free_model(base)
-    if spare:
-        written = _chat(base, spare, prompt, max_tokens)
-        if written is not None:
-            return written
+    if fallback:
+        spare = _free_model(base)
+        if spare:
+            written = _chat(base, spare, prompt, max_tokens, timeout)
+            if written is not None:
+                return written
 
     forget_connection()
     return None
