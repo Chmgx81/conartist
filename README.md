@@ -80,10 +80,24 @@ python3 -m conartist.app          # http://localhost:8080
 Then open the page, type a name, and answer. Progress is stored in
 `data/conartist.db`.
 
-Optional: connect a model through the Sprites gateway and the coach writes its
-own explanations, while the scheduler writes new drills. Without it, the
-hand-written lessons are shown, the scheduler logs that it has nothing to do,
-and scoring is identical.
+Optional: connect a model and the coach writes its own explanations, while the
+scheduler writes new drills. Without it, the hand-written lessons are shown, the
+scheduler logs that it has nothing to do, and scoring is identical.
+
+The connector is discovered by name, so the exact setup matters:
+
+1. In the Sprites dashboard, open the org that owns the Sprite → **Connectors**
+   → add a **Custom API** connector named `openrouter`.
+2. Base URL `https://openrouter.ai/api/v1`, auth **Bearer**, key = your
+   OpenRouter key.
+3. Grant it to the `conartist` Sprite. Nothing is written to disk: the gateway
+   attaches the credential on every call.
+
+Check it from inside the Sprite:
+
+```sh
+sprite exec -s conartist -- python3 -m conartist.model
+```
 
 ## Deploy to a Sprite
 
@@ -104,7 +118,7 @@ uv run --with ruff --python 3.13 ruff check .
 uv run --with mypy --python 3.13 mypy
 ```
 
-193 tests. They cover the grader, the drill selector, the HTTP surface, the
+201 tests. They cover the grader, the drill selector, the HTTP surface, the
 threading model, connector discovery, and every rule that decides whether a
 model-written drill is allowed to exist.
 
