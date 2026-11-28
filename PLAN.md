@@ -49,6 +49,21 @@ Open:
    the score.
 4. Publish the repo, write the post, submit.
 
+## Demo, shot by shot (target 80 seconds)
+
+| Time | On screen | What it proves |
+|---|---|---|
+| 0–7s | Title, one line: "It scams your mother so real scammers can't." | The idea in one sentence |
+| 7–22s | Type "Mum", start, first message arrives. Choose **Open the link**. | One graded answer in 15 seconds, no signup |
+| 22–34s | Verdict: the sentence about the fee is highlighted, the host is marked, the rail names both. | Grading is code, and it points at evidence, not a lecture |
+| 34–50s | Answer two more. One correct, one on a genuine message. | Not everything is an attack |
+| 50–64s | A new message arrives with **WRITTEN FOR MUM — new wording of the parcel trick you just missed.** | The agent noticed, and wrote for this person |
+| 64–74s | Terminal: `sprite exec -s conartist -- tail -3 /.sprite/logs/services/conartist.log`, then `ls /home/sprite/data`. | It runs on a Sprite, the model comes through a connector, the curriculum is on disk |
+| 74–80s | The before/after number, and "one person, one sitting" under it. | A number and its limit in the same frame |
+
+Rules for the recording: no cuts inside a verdict, no voice-over claiming more
+than the screen shows, and the private URL is never typed on camera.
+
 ## Cut on purpose
 
 - Accounts, login, multi-user separation.
