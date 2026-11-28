@@ -47,11 +47,9 @@ Done:
   drill being written. `complete()` no longer forgets the endpoint on a failed
   completion, and one person cannot have two drills written at once.
 
-Open:
-
-- Demo video (under 90 seconds).
-- Private repo pushed; flip both the repo and the Sprite URL public at
-  submission.
+- Demo video recorded, 49 seconds: live Sprite, a labelled deliberate miss, the
+  drill the agent wrote from it, the log line, and the number.
+- Sprite URL is public; the repo flips public at submission.
 
 ## Order of work
 

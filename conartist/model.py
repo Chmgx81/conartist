@@ -56,6 +56,12 @@ class Endpoint(NamedTuple):
 
 _discovered: Endpoint | None = None
 _discovered_at: float | None = None
+# The last connector this process actually found. Kept apart from the cache
+# above because a refresh can fail for a moment and the cache then reads as
+# "no connector", which is a different claim from "the lookup failed". The
+# page turns an empty name into "Code only" and the drill line into silence,
+# so a single flaky lookup was hiding the agent on a machine that was working.
+_found: Endpoint | None = None
 _fallback_model: str | None = None
 
 SYSTEM_PROMPT = (
@@ -104,7 +110,7 @@ def routes(connection: dict[str, object]) -> tuple[str, str]:
 
 def connection(refresh: bool = False) -> Endpoint | None:
     """First usable connector, cached for a few minutes."""
-    global _discovered, _discovered_at
+    global _discovered, _discovered_at, _found
 
     # None, not 0.0: a machine that booted seconds ago has a monotonic clock
     # near zero, and 0.0 would read as "looked up a moment ago".
@@ -132,8 +138,25 @@ def connection(refresh: bool = False) -> Endpoint | None:
         if _discovered:
             break
 
+    if _discovered is not None:
+        _found = _discovered
+
     _discovered_at = time.monotonic()
     return _discovered
+
+
+def warm(attempts: int = 3, pause: float = 2.0) -> None:
+    """Look the connector up before anyone asks, retrying a boot-time miss.
+
+    A Sprite that has just started can answer the discovery call before its
+    network is up. Without a retry the cache stays empty until the first
+    visitor's answer, which is exactly when the page makes its claims.
+    """
+    for attempt in range(attempts):
+        if connection(refresh=True) is not None:
+            return
+        if attempt + 1 < attempts:
+            time.sleep(pause)
 
 
 def available() -> bool:
@@ -154,15 +177,21 @@ def cached_name() -> str:
     the page makes a claim about itself. A connector that is revoked corrects
     this on the next real call.
     """
-    return PRIMARY_MODEL if _discovered else ""
+    return PRIMARY_MODEL if (_discovered or _found) else ""
 
 
 def forget_connection() -> None:
-    """Force the next call to look the connector up again."""
-    global _discovered, _discovered_at, _fallback_model
+    """Force the next call to look the connector up again.
+
+    Also drops what was last found, so a revoked connector stops being
+    reported as ready. Only an explicit forget does that; a refresh that fails
+    on its own leaves the last find in place.
+    """
+    global _discovered, _discovered_at, _fallback_model, _found
     _discovered = None
     _discovered_at = None
     _fallback_model = None
+    _found = None
 
 
 def _free_model(endpoint: Endpoint) -> str | None:

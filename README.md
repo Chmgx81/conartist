@@ -7,7 +7,8 @@ code, and writes the next message from whatever fooled them. It lives on a
 Sprite, so the curriculum survives between visits: it remembers what worked on
 Tuesday, writes new wordings on a timer, and costs nothing while idle.
 
-Live demo (private during the build): https://conartist-b63gb.sprites.app
+Live on a Sprite: https://conartist-b63gb.sprites.app  
+Demo video: (link added at submission)
 
 ---
 
@@ -134,7 +135,7 @@ uv run --with ruff --python 3.13 ruff check .
 uv run --with mypy --python 3.13 mypy
 ```
 
-201 tests. They cover the grader, the drill selector, the HTTP surface, the
+213 tests. They cover the grader, the drill selector, the HTTP surface, the
 threading model, connector discovery, and every rule that decides whether a
 model-written drill is allowed to exist.
 
@@ -149,6 +150,24 @@ What it does **not** do: a control group, a second sitting, or more than one
 person. The second half is also harder by design, because two correct answers
 in a category raise its level. So the number understates improvement rather
 than flattering it.
+
+### The one run, as it happened
+
+One person, 21 drills on the live Sprite, over 66 minutes with two breaks in
+it — one evening, not one sitting.
+
+| | |
+|---|---|
+| Graded correct | 19 of 21 |
+| Money or codes given away | 0 |
+| Genuine messages refused | 2 |
+| First ten, then last ten | 90% → 90% |
+
+No improvement, and none is claimed: this person was already careful, and the
+two errors were the *other* failure — both were real messages (a parcel
+confirmation, a clinic reminder) treated as attacks. A trainer that only
+taught suspicion would have called that run perfect. That is the finding worth
+more than a rising line.
 
 ## Layout
 
@@ -172,6 +191,10 @@ than flattering it.
   the details do not.
 - The evidence is one person's before/after score, not a study. There is no
   control group.
+- That run produced no scam miss, so the written-drill mechanic — the part the
+  product is for — never fired once. The demo answers a scam wrongly on
+  purpose and labels it on screen, because waiting for a real relative to be
+  fooled on camera is neither honest nor available.
 - Difficulty is a three-level ladder over a fixed set of categories, not an
   adaptive model of any individual.
 - The coach's wording depends on the model; the grade never does.

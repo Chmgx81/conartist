@@ -122,6 +122,27 @@ def test_a_failed_completion_keeps_the_connector(monkeypatch):
     assert model.cached_name() == model.PRIMARY_MODEL
 
 
+def test_a_failed_refresh_does_not_hide_a_connector_found_before(monkeypatch):
+    """The badge and the "writing a drill" line read the last connector found.
+
+    A refresh that fails for a moment used to empty the cache, so the page said
+    "Code only" and a miss said nothing was being written, on a machine whose
+    connector was answering.
+    """
+    found = {
+        "provider": "openrouter",
+        "name": "openrouter",
+        "gateway_base_url": "https://api.sprites.dev/v1/gateway/openrouter/conn_1",
+    }
+    monkeypatch.setattr(model, "_get_json", fake_list(found))
+    assert model.connection(refresh=True) is not None
+    assert model.cached_name() == model.PRIMARY_MODEL
+
+    monkeypatch.setattr(model, "_get_json", fake_list())
+    assert model.connection(refresh=True) is None
+    assert model.cached_name() == model.PRIMARY_MODEL
+
+
 def test_complete_returns_none_without_a_connector(monkeypatch):
     monkeypatch.setattr(model, "_get_json", fake_list())
     assert model.complete("hello") is None

@@ -188,8 +188,10 @@ mechanic — the thing the whole product is for — never fired. Waiting for a r
 family member to be fooled on camera is not honest and not available before the
 deadline, and faking it is worse.
 
-The demo therefore answers one scam wrongly **on purpose, said out loud in the
-recording**, and cuts nothing. Every training product demos this way; the only
+The demo therefore answers one scam wrongly **on purpose, labelled on screen**,
+and cuts nothing. The label replaced a voice-over when the take turned out to
+be a screen recording: a caption is read in one second and cannot be
+paraphrased into a stronger claim. Every training product demos this way; the only
 thing that matters is that the caption and the voice say what the hand is doing.
 
 The same run also killed "one person, one sitting": it took 66 minutes with two

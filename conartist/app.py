@@ -304,9 +304,7 @@ def main() -> None:
     )
     # Warm the connector lookup off the request path so the first drill answer
     # does not pay for the gateway round trip.
-    threading.Thread(
-        target=model.connection, kwargs={"refresh": True}, daemon=True
-    ).start()
+    threading.Thread(target=model.warm, daemon=True).start()
     threading.Thread(target=scheduler.run_forever, daemon=True).start()
 
     server = make_server()
