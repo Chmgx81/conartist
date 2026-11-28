@@ -62,7 +62,7 @@ def main() -> None:
     parser.add_argument("--phase-size", type=int, default=PHASE_SIZE)
     args = parser.parse_args()
 
-    actions = call(args.base, "/api/actions")["actions"]
+    actions = call(args.base, "/api/meta")["actions"]
 
     existing = call(args.base, "/api/stats?profile=" + args.profile)
     if existing["drills"]:
