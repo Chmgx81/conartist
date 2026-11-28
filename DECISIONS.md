@@ -180,3 +180,19 @@ What replaced it, and why:
 One consequence worth recording: the page now has no page-level brand colour and
 no display face, so the demo video has to carry the personality instead. That is
 the right trade for a five-second comprehension test.
+
+## D14. The demo shows one deliberate miss, said out loud
+
+The twenty-one drill run produced no miss on a scam, so the written-drill
+mechanic — the thing the whole product is for — never fired. Waiting for a real
+family member to be fooled on camera is not honest and not available before the
+deadline, and faking it is worse.
+
+The demo therefore answers one scam wrongly **on purpose, said out loud in the
+recording**, and cuts nothing. Every training product demos this way; the only
+thing that matters is that the caption and the voice say what the hand is doing.
+
+The same run also killed "one person, one sitting": it took 66 minutes with two
+long breaks. The number frame says **one person, one evening**, and the card
+states that the first ten and the last ten were both 90% — no improvement
+claimed, because there was none to claim.

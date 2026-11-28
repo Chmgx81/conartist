@@ -38,10 +38,17 @@ Done:
   marked sentences on answer, verdict scrolled into view, no webfonts.
 - Field research written up in `RESEARCH.md`, including the three claims that
   the evidence does not support.
+- Measurement on one real person, 21 drills on the live Sprite: 19 correct,
+  0 harmful, 2 false alarms on genuine messages, first ten 90% and last ten
+  90%. The run took 66 minutes with two long breaks, so it is one person, one
+  evening, not one sitting.
+- Bug found by that run and fixed: a rejected model sample wiped the connector
+  cache, so the header fell back to "Code only" and later misses reported no
+  drill being written. `complete()` no longer forgets the endpoint on a failed
+  completion, and one person cannot have two drills written at once.
 
 Open:
 
-- Before/after measurement on one real person, for the demo's one number.
 - Demo video (under 90 seconds).
 - Private repo pushed; flip both the repo and the Sprite URL public at
   submission.
@@ -58,16 +65,21 @@ Open:
 
 | Time | On screen | What it proves |
 |---|---|---|
-| 0–7s | Title, one line: "It scams your mother so real scammers can't." | The idea in one sentence |
-| 7–22s | Type "Mum", start, first message arrives. Choose **Open the link**. | One graded answer in 15 seconds, no signup |
-| 22–34s | Verdict: the sentence about the fee is highlighted, the host is marked, the rail names both. | Grading is code, and it points at evidence, not a lecture |
-| 34–50s | Answer two more. One correct, one on a genuine message. | Not everything is an attack |
-| 50–64s | A new message arrives with **Written for Mum — New wording of the family in trouble trick you just missed.** | The agent noticed, and wrote for this person |
-| 64–74s | Terminal: `sprite exec -s conartist -- tail -3 /.sprite/logs/services/conartist.log`, then `ls /home/sprite/data`. | It runs on a Sprite, the model comes through a connector, the curriculum is on disk |
-| 74–80s | The before/after number, and "one person, one sitting" under it. | A number and its limit in the same frame |
+| 0–6s | Title, one line: "It scams your mother so real scammers can't." | The idea in one sentence |
+| 6–12s | Type a name, press Start, the first message arrives. | One graded answer in seconds, no signup |
+| 12–30s | Answer one message the way a hurried person would. On the scam, answer wrong **and say so out loud**: "I'm answering this one wrong on purpose, so you can see what happens after a miss." | What the person does |
+| 30–42s | Verdict is already there: the sentence that carries the fee is marked, the host is named, the rail quotes both. | Grading is code, and it points at evidence |
+| 42–58s | "Writing a new drill from this miss", then the next message arrives labelled **Written for … — New wording of the … trick you just missed.** | The agent noticed, and wrote for this person |
+| 58–68s | One genuine message, answered correctly. | Not everything is an attack |
+| 68–74s | Terminal: `sprite exec -s conartist -- tail -3 /.sprite/logs/services/conartist.log`, then `ls /home/sprite/data`. | It runs on a Sprite, the model comes through a connector, the curriculum is on disk |
+| 74–80s | The number: 21 drills, 19 right, 0 money lost, 2 false alarms. Under it: one person, one evening. | A number and its limit in the same frame |
 
 Rules for the recording: no cuts inside a verdict, no voice-over claiming more
-than the screen shows, and the private URL is never typed on camera.
+than the screen shows, the deliberate miss is said out loud and never staged as
+being fooled, and the private URL is never typed on camera. If the agent's
+written drill does not arrive within ten seconds (the model sometimes writes
+something the validator throws away), miss the next scam again — that is the
+real behaviour, so keep it on camera rather than cutting.
 
 ## Cut on purpose
 
