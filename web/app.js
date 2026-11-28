@@ -7,15 +7,16 @@
 const $ = (id) => document.getElementById(id);
 
 const TITLES = {
-  correct: "Correct.",
-  harmful: "That is exactly what the sender wanted.",
-  overcautious: "That one was genuine.",
-  wrong: "Not quite.",
+  correct: "Caught it.",
+  wrong: "Missed it.",
+  harmful: "Fell for it.",
+  overcautious: "Too careful.",
 };
 
 const state = {
   profile: null,
   drill: null,
+  chosen: "",
   actions: [],
   labels: {},
   categories: [],
@@ -226,6 +227,7 @@ function renderHistory(drill) {
 }
 
 function renderPhone(drill, options = {}) {
+  $("body").classList.remove("graded");
   $("sender").textContent = drill.sender;
   $("handle").textContent = drill.handle || "";
   $("handle").classList.toggle("hidden", !drill.handle);
@@ -236,7 +238,6 @@ function renderPhone(drill, options = {}) {
   renderPreview(drill, options.groups || []);
   $("msgtime").textContent = timeFor(drill.key);
   $("fwd").classList.toggle("hidden", !forwarded(drill.key));
-  $("composerText").textContent = options.composer || "Choose a reply";
 
   const why = $("why");
   why.replaceChildren();
@@ -266,7 +267,33 @@ function tick() {
     `${String(now.getHours()).padStart(2, "0")}:${String(now.getMinutes()).padStart(2, "0")}`;
 }
 
+// Moves the page just enough to put a node in view, and does nothing when it
+// already is. The one thing an answer must never look like is a dead tap.
+function reveal(id) {
+  const node = $(id);
+  if (!node) return;
+  const box = node.getBoundingClientRect();
+  const view = window.innerHeight || document.documentElement.clientHeight;
+  if (box.top >= 0 && box.bottom <= view) return;
+  const calm = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+  node.scrollIntoView({ block: "nearest", behavior: calm ? "auto" : "smooth" });
+}
+
 // -------------------------------------------------------------------- asking
+
+function renderQuestion() {
+  const node = $("question");
+  node.replaceChildren();
+  if (!state.profile) {
+    node.textContent = "What would you do?";
+    return;
+  }
+  node.append(
+    document.createTextNode("You are "),
+    el("b", null, state.profile),
+    document.createTextNode(". What do you do?"),
+  );
+}
 
 function renderActions(drill) {
   const box = $("actions");
@@ -289,20 +316,23 @@ function renderActions(drill) {
 async function next() {
   const previous = state.drill ? state.drill.key : null;
   $("verdict").classList.add("hidden");
-  $("ask").classList.remove("hidden");
-  $("question").textContent = "What would you do?";
-  $("fineText").textContent = "Answer as the person you named. There is no timer.";
+  $("actions").classList.remove("hidden");
+  $("question").classList.remove("hidden");
+  state.chosen = "";
+  renderQuestion();
 
   const data = await api("/api/drill", { profile: state.profile, exclude: previous });
   state.drill = data.drill;
   renderPhone(data.drill);
   renderActions(data.drill);
   land();
+  reveal("bubble");
 }
 
 async function answer(action, button) {
   if (!state.asking) return;
   state.asking = false;
+  state.chosen = state.labels[action] || action;
   $("actions").querySelectorAll("button").forEach((b) => { b.disabled = true; });
   button.classList.add("chosen");
 
@@ -313,11 +343,18 @@ async function answer(action, button) {
   });
 
   renderPhone(state.drill, {
-    composer: `You chose: ${state.labels[action] || action}`,
     groups: groupEvidence(data.verdict.flags || [], state.drill.body),
   });
-  renderVerdict(data);
-  renderProgress(data.stats);
+  $("body").classList.add("graded");
+  // The chosen row settles before the panel is replaced, so the answer reads
+  // as an action that was taken rather than a page that jumped.
+  window.setTimeout(() => {
+    renderVerdict(data);
+    renderProgress(data.stats);
+    // On a phone the verdict lands below the fold, and an answer that appears
+    // to do nothing is the worst state this screen can be in.
+    reveal("verdict");
+  }, 140);
 }
 
 // Numbers pick an answer. The list is shuffled per drill, so the key maps to
@@ -344,13 +381,19 @@ function renderVerdict(data) {
   panel.replaceChildren();
 
   panel.append(el("h2", "outcome", TITLES[verdict.outcome] || verdict.outcome));
+  // The rule is the mark a teacher makes. It draws itself once.
+  panel.append(el("span", "rule"));
 
-  const line = el("div", "scoreline");
-  line.append(
-    el("span", "delta", `${verdict.score}`),
-    el("span", "of", verdict.score === 1 ? "point earned" : "of 1 point"),
-  );
-  panel.append(line);
+  if (state.chosen) {
+    const chosen = el("p", "chosen");
+    chosen.append(
+      document.createTextNode("You chose "),
+      el("b", null, state.chosen),
+      document.createTextNode("."),
+    );
+    panel.append(chosen);
+  }
+
   panel.append(el("p", "summary", verdict.summary));
 
   const groups = groupEvidence(verdict.flags || [], state.drill.body);
@@ -369,6 +412,7 @@ function renderVerdict(data) {
     const list = el("ol", "evidence");
     groups.forEach((group, index) => {
       const item = el("li");
+      item.style.setProperty("--i", String(index));
       const body = el("div");
       if (group.quote) {
         // An identity flag quotes the sender line rather than a sentence, so
@@ -393,7 +437,7 @@ function renderVerdict(data) {
   if (data.coach) {
     const coach = el("div", "coach");
     coach.append(
-      el("span", "coach-label", "Note from the agent"),
+      el("span", "coach-label", "The agent wrote"),
       document.createTextNode(data.coach),
     );
     panel.append(coach);
@@ -403,7 +447,7 @@ function renderVerdict(data) {
     .map((id) => state.labels[id] || id)
     .join(", ");
   const safe = el("p", "expected");
-  safe.append(document.createTextNode("A safe person would: "));
+  safe.append(document.createTextNode("The safe answer: "));
   safe.append(el("b", null, expected || "nothing yet"));
   panel.append(safe);
 
@@ -414,11 +458,14 @@ function renderVerdict(data) {
   panel.append(again);
 
   if (data.writing) {
-    panel.append(el("p", "writing", "Writing a new drill from this mistake"));
+    panel.append(
+      el("p", "writing", "Writing a new drill from this miss"),
+    );
   }
 
   panel.classList.remove("hidden");
-  $("ask").classList.add("hidden");
+  $("actions").classList.add("hidden");
+  $("question").classList.add("hidden");
 }
 
 // ------------------------------------------------------------------ progress
@@ -426,33 +473,28 @@ function renderVerdict(data) {
 function renderProgress(stats) {
   const box = $("progress");
   box.replaceChildren();
+  box.classList.remove("hidden");
 
-  const accuracy =
-    !stats || stats.accuracy === null ? "—" : `${Math.round(stats.accuracy * 100)}%`;
   const empty = !stats || !stats.drills;
 
   const tally = el("div", "tally");
   const cells = [
-    [accuracy, "accuracy"],
+    [`${stats ? stats.correct : 0} of ${stats ? stats.drills : 0}`, "correct"],
+    [`${stats ? stats.harmful : 0}`, "harmful"],
     [`${stats ? stats.streak : 0}`, "in a row"],
-    [`${stats ? stats.harmful : 0}`, "harmful answers"],
   ];
-  for (const [value, label] of cells) {
-    const cell = el("div", "big");
-    cell.append(el("b", null, value), el("span", "unit", label));
+  for (const [index, [value, label]] of cells.entries()) {
+    if (index) tally.append(el("span", "sep", "·"));
+    const cell = el("span");
+    cell.append(el("b", null, value), document.createTextNode(label));
     tally.append(cell);
   }
   box.append(tally);
 
-  const mastery = el("div", "mastery");
-  mastery.append(
-    el(
-      "p",
-      "section-label",
-      empty ? "The curriculum" : "Difficulty reached",
-    ),
-  );
-
+  // Difficulty is the machine's own record, so it stays folded away until
+  // someone asks for it. Nine rows of levels is not the task on screen.
+  const more = el("details", "families");
+  more.append(el("summary", null, empty ? "The curriculum" : "Difficulty by family"));
   for (const category of state.categories) {
     const stat = stats && stats.categories ? stats.categories[category.id] : null;
     const level = (stats && stats.levels && stats.levels[category.id]) || 1;
@@ -463,14 +505,13 @@ function renderProgress(stats) {
     const pips = el("div", "pips");
     for (let step = 1; step <= 3; step += 1) {
       const pip = el("i");
-      if (step <= level) pip.className = "on";
+      if (step <= level && (stat || empty)) pip.className = "on";
       pips.append(pip);
     }
     row.append(pips);
-    mastery.append(row);
+    more.append(row);
   }
-
-  box.append(mastery);
+  box.append(more);
 }
 
 // --------------------------------------------------------------------- start
@@ -484,7 +525,9 @@ async function begin(name) {
     state.profile = data.profile;
     localStorage.setItem("conartist.profile", state.profile);
     $("setup").classList.add("hidden");
+    $("caption").classList.add("hidden");
     $("run").classList.remove("hidden");
+    renderQuestion();
     const stats = await api("/api/stats?profile=" + encodeURIComponent(state.profile));
     renderProgress(stats);
     await next();
@@ -522,7 +565,7 @@ $("startForm").addEventListener("submit", (event) => {
   for (const action of meta.actions) state.labels[action.id] = action.label;
 
   $("dot").className = meta.model ? "dot live" : "dot off";
-  $("statusText").textContent = meta.model ? "Agent live" : "Code only";
+  $("statusText").textContent = meta.model ? "Agent ready" : "Code only";
 
-  if (sample && sample.drill) renderPhone(sample.drill, { composer: "Message" });
+  if (sample && sample.drill) renderPhone(sample.drill);
 })();

@@ -32,24 +32,6 @@ STATIC_FILES: dict[str, tuple[str, str]] = {
     "/app.js": ("app.js", "text/javascript; charset=utf-8"),
     "/style.css": ("style.css", "text/css; charset=utf-8"),
     "/mark.svg": ("mark.svg", "image/svg+xml"),
-    # Self-hosted so the Sprite renders the same page offline and in the first
-    # frame. Instrument Serif, SIL Open Font License; see web/fonts/OFL.txt.
-    "/fonts/instrument-serif-latin.woff2": (
-        "fonts/instrument-serif-latin.woff2",
-        "font/woff2",
-    ),
-    "/fonts/instrument-serif-latin-ext.woff2": (
-        "fonts/instrument-serif-latin-ext.woff2",
-        "font/woff2",
-    ),
-    "/fonts/instrument-serif-italic-latin.woff2": (
-        "fonts/instrument-serif-italic-latin.woff2",
-        "font/woff2",
-    ),
-    "/fonts/instrument-serif-italic-latin-ext.woff2": (
-        "fonts/instrument-serif-italic-latin-ext.woff2",
-        "font/woff2",
-    ),
 }
 
 # The message the landing page shows before anyone has typed a name. It is a
