@@ -96,6 +96,13 @@ def _profile(payload: dict[str, object]) -> str:
     return name
 
 
+# People with a drill being written right now. A person can miss two messages
+# while the first write is still running, and the pending check in the database
+# only sees a drill once it has been saved.
+_writing: set[str] = set()
+_writing_lock = threading.Lock()
+
+
 def _maybe_write(drill: Drill, profile: str, outcome: str) -> bool:
     """Start a targeted drill in the background. True when one is on its way.
 
@@ -105,21 +112,33 @@ def _maybe_write(drill: Drill, profile: str, outcome: str) -> bool:
     if outcome not in ("harmful", "wrong") or not drill.is_scam:
         return False
 
-    # One waiting message per person. Checking here costs a local read; the
-    # alternative is a thread and a model call for a drill nobody will see.
-    if store.pending_target(store.thread_conn(), profile) is not None:
-        return False
+    with _writing_lock:
+        if profile in _writing:
+            return False
+        # One waiting message per person. Checking here costs a local read; the
+        # alternative is a thread and a model call for a drill nobody will see.
+        if store.pending_target(store.thread_conn(), profile) is not None:
+            return False
+        _writing.add(profile)
 
     label = CATEGORY_LABELS.get(drill.category, drill.category).lower()
     reason = f"New wording of the {label} trick you just missed."
+
+    def write() -> None:
+        try:
+            scheduler.targeted(drill, profile, reason)
+        finally:
+            with _writing_lock:
+                _writing.discard(profile)
+
     # Nothing on the request path may wait for the model. ``targeted`` asks the
     # connector itself, on its own thread, and gives up quietly if it is not
     # there.
-    threading.Thread(
-        target=scheduler.targeted, args=(drill, profile, reason), daemon=True
-    ).start()
-    # Report only what is already known without a network call. The badge in
-    # the UI is a promise, so it must not be made on a guess.
+    threading.Thread(target=write, daemon=True).start()
+    # The line in the UI is a promise, so it is made only on what is already
+    # known: a connector this process has actually reached. This used to be
+    # unreliable because a rejected sample wiped the discovery cache, which hid
+    # the line on every later miss; model.complete no longer does that.
     return bool(model.cached_name())
 
 

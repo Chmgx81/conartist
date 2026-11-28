@@ -254,7 +254,11 @@ def complete(
             if written is not None:
                 return written
 
-    forget_connection()
+    # A failed completion is not a missing connector. The model can time out,
+    # rate-limit, or write text the validators reject, and none of that says
+    # the gateway is gone. Forgetting the endpoint here flipped the header to
+    # "Code only" and stopped the next targeted drill from being written,
+    # because every rejected sample wiped the discovery cache.
     return None
 
 

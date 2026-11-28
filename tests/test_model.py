@@ -101,6 +101,27 @@ def test_a_non_https_gateway_url_is_refused(monkeypatch):
     assert model.connection() is None
 
 
+def test_a_failed_completion_keeps_the_connector(monkeypatch):
+    """A rejected sample is not a missing connector. Forgetting the endpoint on
+    every failure flipped the header to "Code only" and stopped the next
+    targeted drill, because the cache was empty when the next miss arrived."""
+    monkeypatch.setattr(
+        model,
+        "_get_json",
+        fake_list(
+            {
+                "provider": "openrouter",
+                "name": "openrouter",
+                "gateway_base_url": "https://api.sprites.dev/v1/gateway/openrouter/conn_1",
+            }
+        ),
+    )
+    monkeypatch.setattr(model, "_chat", lambda *a, **k: None)
+    assert model.connection() is not None
+    assert model.complete("hello", fallback=False) is None
+    assert model.cached_name() == model.PRIMARY_MODEL
+
+
 def test_complete_returns_none_without_a_connector(monkeypatch):
     monkeypatch.setattr(model, "_get_json", fake_list())
     assert model.complete("hello") is None
