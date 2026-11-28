@@ -146,11 +146,14 @@ def model_name() -> str:
 
 
 def cached_name() -> str:
-    """Model id from the cached lookup only. Never touches the network."""
-    if _discovered_at is None:
-        return ""
-    if time.monotonic() - _discovered_at >= DISCOVERY_TTL_SECONDS:
-        return ""
+    """Model id from the last lookup. Never touches the network.
+
+    The answer is the last thing actually found, however old it is. Expiring an
+    idle cache to "" made the badge read "Code only" on a machine whose
+    connector was working perfectly, which is a false negative in the one place
+    the page makes a claim about itself. A connector that is revoked corrects
+    this on the next real call.
+    """
     return PRIMARY_MODEL if _discovered else ""
 
 
