@@ -236,6 +236,11 @@ more than a rising line.
 - Difficulty is a three-level ladder over a fixed set of categories, not an
   adaptive model of any individual.
 - The coach's wording depends on the model; the grade never does.
+- A generated drill inherits its template's warning signs and safe actions, and
+  the validator checks that the words carrying each sign are present. It does
+  not check that the rewrite means the same thing. A model that used the right
+  words in the wrong sentence would pass, so the claim is "code grades every
+  lesson I wrote", not "code grades every sentence a model wrote".
 - The generated-number check rejects nine or more digits unless they contain
   000. That is a pattern, not a numbering-plan check: it stops a dialable
   number, it does not prove one is reserved for fiction.

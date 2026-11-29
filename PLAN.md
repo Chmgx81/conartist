@@ -56,8 +56,11 @@ Done:
   commands inside the Sprite, and the number.
 - Sprite URL and the repo are public; the demo is a release asset on the
   repo, so the video link survives even if the Sprite is stopped.
+- **Submitted 2026-11-29.** Repo public, post published and tagged @flydotio
+  (https://x.com/chmdiVuln/status/2127147950262333487), the Google Form sent
+  with the code link, the demo link, the connector answer and the description.
 
-## Order of work
+## Order of work (done)
 
 1. Play 10 drills cold, record the score, read the lessons, play 10 new ones.
 2. Record the demo against the live Sprite: one drill, one wrong answer with
