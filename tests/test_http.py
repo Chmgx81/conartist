@@ -270,9 +270,10 @@ def test_stats_requires_a_name(base_url):
     assert caught.value.code == 400
 
 
-def test_coach_explains_one_answer_once(base_url, monkeypatch):
+def test_coach_explains_the_same_answer_from_the_cache(base_url, monkeypatch):
     """The route is reachable by anyone who has answered a drill. Asking for
-    the same explanation twice must not buy the model twice."""
+    the same explanation twice must not buy the model twice while the answer
+    is in the cache."""
     calls: list[int] = []
 
     def complete(*args, **kwargs):

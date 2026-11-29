@@ -5,7 +5,8 @@
 A trainer that runs scam drills against your family, grades the answer with
 code, and writes the next message from whatever fooled them. It lives on a
 Sprite, so the curriculum survives between visits: it remembers what worked on
-Tuesday, writes new wordings on a timer, and costs nothing while idle.
+Tuesday, writes new wordings on a timer, and costs nothing while idle. Model
+calls are the exception, and they are capped: see the connector section below.
 
 **Verify it in sixty seconds:** open https://conartist-b63gb.sprites.app, type
 a name, answer one message. Answer a scam wrongly and the agent writes you a
@@ -66,7 +67,8 @@ A drill engine is not a request. It is a curriculum that has to be:
 - **Stateful across weeks.** SQLite on the Sprite's ext4 disk holds every
   answer per person. A cold wake restores it exactly.
 - **Free between visits.** Idle Sprites are not billed for compute, so a
-  family's trainer can sit there for a month.
+  family's trainer can sit there for a month. The scheduled writes and the
+  coach still spend the connector's credits, which is why there is a ceiling.
 - **Mine, not a SaaS's.** A record of which family member falls for which scam
   is not something to hand to an ad company.
 - **Credential-free.** The model is reached through a Sprites connector, so no
@@ -106,15 +108,22 @@ Optional: connect a model and the coach writes its own explanations, while the
 scheduler writes new drills. Without it, the hand-written lessons are shown, the
 scheduler logs that it has nothing to do, and scoring is identical.
 
-The connector is discovered by name, so the exact setup matters:
+The connector is discovered by name, so the exact setup matters. This is the
+one running on the live Sprite:
 
 1. In the Sprites dashboard, open the org that owns the Sprite → **Connectors**
-   → **Add connection** → **OpenRouter**.
-2. Bring your own key, or enable the managed connector if your plan includes
-   credits. The managed one is billed to the org and refuses calls when its
-   prepaid balance is empty.
-3. Grant it to this Sprite by name prefix: `conartist`.
-4. Allow the two endpoints the app calls: `/v1/chat/completions` and `/v1/models`.
+   → **Add connection**, and create a **custom API** connector pointed at
+   OpenRouter with your own key.
+2. Grant it to this Sprite by name prefix: `conartist`.
+3. Allow the two paths the app calls: `/chat/completions` and `/models`. The
+   version segment lives in the connector's base URL, so it is not repeated in
+   the route.
+
+The managed OpenRouter connector was tried first and answers 403, because its
+prepaid balance is empty. A trainer cannot ask a judge to top up an account, so
+this runs on a bring-your-own-key connector. A connector Sprites ships for a
+provider keeps `/v1` in its routes instead; `model.py` carries both and picks by
+provider type, which is why a rotated connector keeps working.
 
 Nothing is written to disk: the gateway attaches the credential on every call,
 and `conartist/model.py` only ever holds the connector's gateway URL.
@@ -162,7 +171,7 @@ uv run --with ruff --python 3.13 ruff check .
 uv run --with mypy --python 3.13 mypy
 ```
 
-224 tests. They cover the grader, the drill selector, the HTTP surface, the
+225 tests. They cover the grader, the drill selector, the HTTP surface, the
 threading model, connector discovery, and every rule that decides whether a
 model-written drill is allowed to exist.
 
@@ -229,7 +238,11 @@ more than a rising line.
 - Difficulty is a three-level ladder over a fixed set of categories, not an
   adaptive model of any individual.
 - The coach's wording depends on the model; the grade never does.
-- Profiles are protected by a name and nothing else, so this is a family
-  trainer on a private URL, not a multi-tenant service.
+- The generated-number check rejects nine or more digits unless they contain
+  000. That is a pattern, not a numbering-plan check: it stops a dialable
+  number, it does not prove one is reserved for fiction.
+- Profiles are protected by a name and nothing else. For the hackathon this
+  instance is public, so treat it as a demo: a real family should run their own
+  Sprite with URL auth on, not this one.
 - It teaches recognition, not resistance to a conversation. A drill is one
   message; a real scammer gets a second turn.

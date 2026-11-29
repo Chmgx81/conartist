@@ -127,6 +127,7 @@ def test_the_synthetic_number_range_is_allowed():
         "(555) 123-4567",
         "555.123.4567",
         "555 123 4567",
+        "555,123,4567",
         "+44 20 7946 0958",
     ],
 )
@@ -142,10 +143,10 @@ def test_a_number_cannot_hide_behind_punctuation(number):
 
 def test_the_agent_stops_writing_once_the_daily_budget_is_spent(conn, monkeypatch):
     """One family needs a few wordings a day. A loop of misses, or a loop of
-    profiles, does not get unlimited model calls: the ceiling is a number in
-    the code, not a hope."""
-    for index in range(scheduler.MAX_WRITES_PER_DAY):
-        assert store.save_variant(conn, _drill(key=f"gen-budget{index:04d}"))
+    profiles, does not get unlimited model calls. The attempt is counted before
+    the call, so a generation that is rejected still spends its slot."""
+    for _ in range(scheduler.MAX_WRITES_PER_DAY):
+        store.note_write(conn)
     assert scheduler.budget_left(conn) == 0
 
     def explode(*args, **kwargs):

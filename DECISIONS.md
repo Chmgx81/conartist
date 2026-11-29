@@ -231,12 +231,15 @@ product working, and it is also an open tap on the owner's connector credits.
 Three changes, all small:
 
 - **A daily ceiling.** `MAX_WRITES_PER_DAY = 24` in `scheduler.py`, checked
-  before the timer's top-up and before a targeted write. One family needs a
-  handful of new wordings a day; a script that creates profiles in a loop gets
-  twenty-four calls and then nothing.
+  before the timer's top-up and before a targeted write. The attempt is written
+  to the `writes` table *before* the model is called, so a generation that is
+  rejected still spends its slot and two requests that arrive together cannot
+  share one. One family needs a handful of new wordings a day; a script that
+  creates profiles in a loop gets twenty-four attempts and then nothing.
 - **The coach remembers.** The same answer explains the same way every time, so
-  `coach()` memoises one explanation per drill and action. Repeating the route
-  no longer buys the model twice.
+  `coach()` memoises one explanation per drill and action while it is in the
+  cache (256 entries, cleared when full). A pair of simultaneous requests can
+  still both call the model; a loop cannot.
 - **No profile list.** `GET /api/profiles` returned every name on the machine
   to anyone who asked. Nothing used it: the UI reads a scoreboard by name and
   `scripts/measure.py` creates a profile with the POST route. It is gone.
@@ -244,4 +247,5 @@ Three changes, all small:
 The generated-number check also had a real hole: `(555) 123-4567` and
 `555.123.4567` passed, because the old pattern only saw digits, spaces and
 hyphens. Separators are now removed before the digits are counted, so the
-punctuation a writer picks cannot hide a number.
+punctuation a writer picks cannot hide a number. That is a pattern check, not a
+numbering-plan check, and the README says so.

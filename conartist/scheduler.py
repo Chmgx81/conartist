@@ -39,7 +39,8 @@ DEFAULT_INTERVAL_SECONDS = 6 * 60 * 60
 # A ceiling on what the agent may spend without anyone asking. One family needs
 # a handful of new wordings a day. A stranger who answers badly a thousand times
 # does not get a thousand model calls, and neither does a script that creates
-# profiles in a loop.
+# profiles in a loop. The row is written before the model is called, so a
+# rejected generation counts too and two requests cannot share one slot.
 MAX_WRITES_PER_DAY = 24
 DAY_SECONDS = 24 * 60 * 60
 
@@ -87,6 +88,7 @@ def top_up(
         if not templates:
             continue
 
+        store.note_write(conn)
         new_drill = generate.from_template(rng.choice(templates))
         if new_drill is None:
             log.warning("model output rejected for %s level %s", category, level)
@@ -124,6 +126,7 @@ def targeted(drill: Drill, profile: str, reason: str) -> Drill | None:
         log.info("daily write budget spent, no drill written for %s", profile)
         return None
 
+    store.note_write(conn)
     written = generate.from_template(drill, reason=reason)
     if written is None:
         log.warning(

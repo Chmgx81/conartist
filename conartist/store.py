@@ -43,6 +43,10 @@ CREATE TABLE IF NOT EXISTS events (
     ts        REAL NOT NULL
 );
 CREATE INDEX IF NOT EXISTS events_profile ON events(profile, ts);
+CREATE TABLE IF NOT EXISTS writes (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    ts REAL NOT NULL
+);
 CREATE TABLE IF NOT EXISTS variants (
     key          TEXT PRIMARY KEY,
     category     TEXT NOT NULL,
@@ -231,10 +235,22 @@ def last_drill_key(conn: sqlite3.Connection, profile: str) -> str | None:
     return row["drill_key"] if row else None
 
 
+def note_write(conn: sqlite3.Connection) -> None:
+    """Record that a model write is about to be attempted.
+
+    The row goes in before the call, so a generation that fails validation, or
+    two requests that arrive together, still count. Counting stored drills
+    instead would let a model that keeps producing rejected text be called
+    without limit.
+    """
+    conn.execute("INSERT INTO writes (ts) VALUES (?)", (time.time(),))
+    conn.commit()
+
+
 def writes_since(conn: sqlite3.Connection, seconds: float) -> int:
-    """How many model-written drills were stored in the last ``seconds``."""
+    """How many model writes were attempted in the last ``seconds``."""
     row = conn.execute(
-        "SELECT COUNT(*) AS n FROM variants WHERE created_at > ?",
+        "SELECT COUNT(*) AS n FROM writes WHERE ts > ?",
         (time.time() - seconds,),
     ).fetchone()
     return int(row["n"]) if row else 0

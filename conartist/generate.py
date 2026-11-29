@@ -35,7 +35,7 @@ LABEL_RE = re.compile(r"\b(SENDER|MESSAGE|SUBJECT|DRILL)\s*:", re.IGNORECASE)
 # A phone number is written differently in every country and every habit:
 # 0800 123 4567, (555) 123-4567, 555.123.4567. Separators are removed before
 # the digits are counted, so the punctuation a writer picks cannot hide one.
-SEPARATORS_RE = re.compile(r"[\s\-()./]")
+SEPARATORS_RE = re.compile(r"[\s\-()./,]")
 PHONE_DIGITS_RE = re.compile(r"\d{9,}")
 SYNTHETIC_TLD = ".invalid"
 
