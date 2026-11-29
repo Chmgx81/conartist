@@ -82,8 +82,12 @@ def main() -> None:
 
         for number in range(1, args.phase_size + 1):
             print(f"\n  [{phase} {number}/{args.phase_size}]")
+            # Wait for a drill the agent promised after the last miss, so the
+            # measurement sees the same message a learner would.
             drill = call(
-                args.base, "/api/drill", {"profile": args.profile, "exclude": previous}
+                args.base,
+                "/api/drill",
+                {"profile": args.profile, "exclude": previous, "await_write": True},
             )["drill"]
             previous = drill["key"]
             action = ask(drill, actions)
@@ -98,8 +102,23 @@ def main() -> None:
             print(f"\n  {verdict['summary']}")
             for lesson in verdict["lessons"]:
                 print(f"   - {lesson}")
-            if result.get("coach"):
-                print(f"\n   coach: {result['coach']}")
+            # The coach is a separate route, and it is what the learner reads
+            # after a miss, so the session asks for it the way the page does.
+            if verdict["outcome"] != "correct":
+                try:
+                    explained = call(
+                        args.base,
+                        "/api/coach",
+                        {
+                            "profile": args.profile,
+                            "key": drill["key"],
+                            "action": action,
+                        },
+                    )
+                except urllib.error.HTTPError:
+                    explained = {}
+                if explained.get("coach"):
+                    print(f"\n   coach: {explained['coach']}")
 
         tallies.append(tally)
 
