@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import json
 import threading
+import time
 import urllib.error
 import urllib.request
 
@@ -169,6 +170,46 @@ def test_a_drill_carries_the_standing_and_the_stored_name(base_url):
     after = _post(f"{base_url}/api/drill", {"profile": "Ada"})
     assert after["stats"]["drills"] == 1
     assert after["stats"]["categories"]
+
+
+def test_a_drill_waits_for_the_message_being_written(base_url, monkeypatch):
+    """A miss promises a new message. If the next request lands while that
+    message is still being written, it waits: handing back an unrelated drill
+    is the promise quietly broken on camera and in front of the person.
+    """
+    gate = threading.Event()
+    monkeypatch.setattr(app, "WRITE_WAIT", 2.0)
+    with app._writing_lock:
+        app._writing["Owed"] = gate
+
+    def release():
+        time.sleep(0.25)
+        with app._writing_lock:
+            app._writing.pop("Owed", None)
+        gate.set()
+
+    threading.Thread(target=release, daemon=True).start()
+    started = time.monotonic()
+    result = _post(f"{base_url}/api/drill", {"profile": "Owed", "await_write": True})
+    assert time.monotonic() - started >= 0.25
+    assert result["drill"]["key"]
+
+
+def test_a_drill_does_not_wait_unless_the_browser_asks(base_url):
+    """Only the screen that shows the promise waits. A first drill, a refresh,
+    or the measurement script must never sit behind somebody's model call.
+    """
+    gate = threading.Event()
+    with app._writing_lock:
+        app._writing["Unasked"] = gate
+    try:
+        started = time.monotonic()
+        result = _post(f"{base_url}/api/drill", {"profile": "Unasked"})
+        assert time.monotonic() - started < 2.0
+        assert result["drill"]["key"]
+    finally:
+        with app._writing_lock:
+            app._writing.pop("Unasked", None)
 
 
 def test_unknown_drill_is_rejected(base_url):

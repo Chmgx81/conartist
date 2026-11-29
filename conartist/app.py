@@ -98,9 +98,24 @@ def _profile(payload: dict[str, object]) -> str:
 
 # People with a drill being written right now. A person can miss two messages
 # while the first write is still running, and the pending check in the database
-# only sees a drill once it has been saved.
-_writing: set[str] = set()
+# only sees a drill once it has been saved. The event is how the next drill
+# request knows to wait: the miss promised a new message, and handing back an
+# unrelated one instead is the promise quietly broken.
+_writing: dict[str, threading.Event] = {}
 _writing_lock = threading.Lock()
+
+# How long a drill request will wait for that write. The model usually answers
+# in a second or two; the ceiling exists so a connector that hangs cannot hold
+# the next message hostage.
+WRITE_WAIT = 20.0
+
+
+def _await_write(profile: str, timeout: float | None = None) -> None:
+    """Block until a drill being written for this person has landed, or time out."""
+    with _writing_lock:
+        gate = _writing.get(profile)
+    if gate is not None:
+        gate.wait(WRITE_WAIT if timeout is None else timeout)
 
 
 def _maybe_write(drill: Drill, profile: str, outcome: str) -> bool:
@@ -112,6 +127,7 @@ def _maybe_write(drill: Drill, profile: str, outcome: str) -> bool:
     if outcome not in ("harmful", "wrong") or not drill.is_scam:
         return False
 
+    gate = threading.Event()
     with _writing_lock:
         if profile in _writing:
             return False
@@ -119,7 +135,7 @@ def _maybe_write(drill: Drill, profile: str, outcome: str) -> bool:
         # alternative is a thread and a model call for a drill nobody will see.
         if store.pending_target(store.thread_conn(), profile) is not None:
             return False
-        _writing.add(profile)
+        _writing[profile] = gate
 
     label = CATEGORY_LABELS.get(drill.category, drill.category).lower()
     reason = f"New wording of the {label} trick you just missed."
@@ -128,8 +144,11 @@ def _maybe_write(drill: Drill, profile: str, outcome: str) -> bool:
         try:
             scheduler.targeted(drill, profile, reason)
         finally:
+            # The drill is saved before this runs, so anyone woken here finds
+            # it in the pending slot.
             with _writing_lock:
-                _writing.discard(profile)
+                _writing.pop(profile, None)
+            gate.set()
 
     # Nothing on the request path may wait for the model. ``targeted`` asks the
     # connector itself, on its own thread, and gives up quietly if it is not
@@ -222,6 +241,8 @@ class Handler(BaseHTTPRequestHandler):
 
             if path == "/api/drill":
                 name = _profile(payload)
+                if payload.get("await_write") is True:
+                    _await_write(name)
                 exclude = payload.get("exclude")
                 drill = drills.choose(
                     conn, name, exclude=exclude if isinstance(exclude, str) else None

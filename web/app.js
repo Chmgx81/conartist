@@ -23,6 +23,8 @@ const state = {
   labels: {},
   categories: [],
   asking: false,
+  // True while the agent owes this person a message written from their miss.
+  pendingWrite: false,
 };
 
 // ------------------------------------------------------------------ helpers
@@ -358,6 +360,11 @@ async function next() {
   const previous = state.drill ? state.drill.key : null;
   const button = $("verdict").querySelector(".next");
   const label = button ? button.querySelector("span") : null;
+  // A miss promises the next message. Asking the server to wait for the write
+  // is what keeps that promise from resolving to an unrelated drill; the
+  // button already says it is fetching, so the wait is visible.
+  const awaiting = state.pendingWrite;
+  state.pendingWrite = false;
 
   // The old verdict stays on screen while the next message is fetched, with
   // its button held down. A blank page during a round trip reads as a bug.
@@ -370,6 +377,7 @@ async function next() {
     const data = await api("/api/drill", {
       profile: state.profile,
       exclude: previous,
+      await_write: awaiting,
     });
     // The server owns the name it stored and the standing after this drill, so
     // one request settles both. Two round trips to the proxy are not free.
@@ -389,6 +397,8 @@ async function next() {
       `New message from ${data.drill.sender}. ${state.actions.length} answers.`,
     );
   } catch (error) {
+    // The promise is still owed, so the retry waits for the write too.
+    state.pendingWrite = awaiting;
     if (button) {
       button.disabled = false;
       label.textContent = "Next message";
@@ -429,6 +439,7 @@ async function answer(action, button) {
     return;
   }
 
+  state.pendingWrite = Boolean(data.writing);
   renderPhone(state.drill, {
     groups: groupEvidence(data.verdict.flags || [], state.drill.body),
   });
