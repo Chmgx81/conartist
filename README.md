@@ -21,6 +21,9 @@ OpenRouter key) so no provider key exists on the machine.
 Demo video, 59 seconds, recorded on the live Sprite:
 https://github.com/Chmgx81/conartist/releases/download/demo/conartist-demo.mp4
 
+Post announcing it, tagging @flydotio:
+https://x.com/chmdiVuln/status/2127147950262333487
+
 ---
 
 ### Where this sits in a crowded week
