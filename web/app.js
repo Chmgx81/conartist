@@ -47,6 +47,36 @@ function el(tag, className, text) {
   return node;
 }
 
+function announce(text) {
+  $("announce").textContent = text;
+}
+
+// A request can fail on a train, a proxy, a paused Sprite. The screen says so
+// in a sentence and offers the same action again; it never goes quiet with a
+// dead button, which is the one state this product cannot afford.
+function showError(message, retry) {
+  const box = $("errorBox");
+  box.replaceChildren();
+  box.append(el("p", null, message));
+  const again = el("button", null, "Try again");
+  again.type = "button";
+  again.addEventListener("click", () => {
+    clearError();
+    retry();
+  });
+  box.append(again);
+  box.classList.remove("hidden");
+  // Below six answer rows on a phone, the alert would be off screen. Bring it
+  // to the person who just tapped.
+  reveal("errorBox");
+}
+
+function clearError() {
+  const box = $("errorBox");
+  box.replaceChildren();
+  box.classList.add("hidden");
+}
+
 function initials(name) {
   const words = name.trim().split(/\s+/).filter((w) => /[a-z]/i.test(w));
   if (!words.length) return "#";
@@ -177,7 +207,11 @@ function renderBody(text, groups = []) {
     // Staggered, so the eye walks down the message instead of meeting a
     // fully-lit page.
     mark.style.setProperty("--d", `${order * 70}ms`);
-    mark.append(el("sup", "hit-n", span.n));
+    // The number pairs the mark with the evidence list. A screen reader that
+    // reads "zero one" inside the sentence adds noise, so it is hidden.
+    const number = el("sup", "hit-n", span.n);
+    number.setAttribute("aria-hidden", "true");
+    mark.append(number);
     fragment.append(mark);
     cursor = span.end;
   }
@@ -306,6 +340,9 @@ function renderActions(drill) {
     const button = el("button", "act");
     button.type = "button";
     button.dataset.action = action.id;
+    // The number keys are a real shortcut, so they are advertised to assistive
+    // technology rather than left as an undocumented trick.
+    button.setAttribute("aria-keyshortcuts", String(index + 1));
     button.append(
       el("span", "n", String(index + 1)),
       el("span", null, action.label),
@@ -316,38 +353,81 @@ function renderActions(drill) {
 }
 
 async function next() {
+  clearError();
   state.turn += 1;
   const previous = state.drill ? state.drill.key : null;
-  $("verdict").classList.add("hidden");
-  $("actions").classList.remove("hidden");
-  $("question").classList.remove("hidden");
-  state.chosen = "";
-  renderQuestion();
+  const button = $("verdict").querySelector(".next");
+  const label = button ? button.querySelector("span") : null;
 
-  const data = await api("/api/drill", { profile: state.profile, exclude: previous });
-  // The server owns the name it stored and the standing after this drill, so
-  // one request settles both. Two round trips to the proxy are not free.
-  state.profile = data.profile;
-  state.drill = data.drill;
-  renderPhone(data.drill);
-  renderActions(data.drill);
-  renderProgress(data.stats);
-  land();
-  reveal("bubble");
+  // The old verdict stays on screen while the next message is fetched, with
+  // its button held down. A blank page during a round trip reads as a bug.
+  if (button) {
+    button.disabled = true;
+    label.textContent = "Fetching";
+  }
+
+  try {
+    const data = await api("/api/drill", {
+      profile: state.profile,
+      exclude: previous,
+    });
+    // The server owns the name it stored and the standing after this drill, so
+    // one request settles both. Two round trips to the proxy are not free.
+    state.profile = data.profile;
+    state.drill = data.drill;
+    state.chosen = "";
+    $("verdict").classList.add("hidden");
+    $("actions").classList.remove("hidden");
+    $("question").classList.remove("hidden");
+    renderQuestion();
+    renderPhone(data.drill);
+    renderActions(data.drill);
+    renderProgress(data.stats);
+    land();
+    reveal("bubble");
+    announce(
+      `New message from ${data.drill.sender}. ${state.actions.length} answers.`,
+    );
+  } catch (error) {
+    if (button) {
+      button.disabled = false;
+      label.textContent = "Next message";
+    }
+    showError(
+      `The next message did not arrive. ${String(error.message || error)}`,
+      next,
+    );
+  }
 }
 
 async function answer(action, button) {
   if (!state.asking) return;
   state.asking = false;
+  clearError();
   state.chosen = state.labels[action] || action;
-  $("actions").querySelectorAll("button").forEach((b) => { b.disabled = true; });
+  const buttons = $("actions").querySelectorAll("button");
+  buttons.forEach((b) => { b.disabled = true; });
   button.classList.add("chosen");
 
-  const data = await api("/api/answer", {
-    profile: state.profile,
-    key: state.drill.key,
-    action,
-  });
+  let data;
+  try {
+    data = await api("/api/answer", {
+      profile: state.profile,
+      key: state.drill.key,
+      action,
+    });
+  } catch (error) {
+    // The answer was not recorded, so the person is still owed a decision.
+    state.asking = true;
+    state.chosen = "";
+    buttons.forEach((b) => { b.disabled = false; });
+    button.classList.remove("chosen");
+    showError(
+      `That answer did not reach the server. ${String(error.message || error)}`,
+      () => answer(action, button),
+    );
+    return;
+  }
 
   renderPhone(state.drill, {
     groups: groupEvidence(data.verdict.flags || [], state.drill.body),
@@ -374,7 +454,9 @@ async function loadCoach(turn, key, action, verdict) {
   const slot = $("verdict").querySelector(".coach-slot");
   if (!slot || verdict.outcome === "correct") return;
 
-  slot.append(el("p", "writing", "The agent is reading your answer"));
+  const reading = el("p", "writing", "The agent is reading your answer");
+  reading.setAttribute("role", "status");
+  slot.append(reading);
   let coach = null;
   try {
     const data = await api("/api/coach", {
@@ -422,7 +504,8 @@ function renderVerdict(data) {
   panel.className = `verdict ${verdict.outcome}`;
   panel.replaceChildren();
 
-  panel.append(el("h2", "outcome", TITLES[verdict.outcome] || verdict.outcome));
+  const title = TITLES[verdict.outcome] || verdict.outcome;
+  panel.append(el("h2", "outcome", title));
   // The rule is the mark a teacher makes. It draws itself once.
   panel.append(el("span", "rule"));
 
@@ -483,9 +566,11 @@ function renderVerdict(data) {
   const expected = verdict.expected
     .map((id) => state.labels[id] || id)
     .join(", ");
-  const safe = el("p", "expected");
-  safe.append(document.createTextNode("The safe answer: "));
-  safe.append(el("b", null, expected || "nothing yet"));
+  const safe = el("div", "safeanswer");
+  safe.append(
+    el("span", null, "The safe answer"),
+    el("b", null, expected || "nothing yet"),
+  );
   panel.append(safe);
 
   const again = el("button", "next");
@@ -495,14 +580,15 @@ function renderVerdict(data) {
   panel.append(again);
 
   if (data.writing) {
-    panel.append(
-      el("p", "writing", "Writing a new drill from this miss"),
-    );
+    const writing = el("p", "writing", "Writing a new drill from this miss");
+    writing.setAttribute("role", "status");
+    panel.append(writing);
   }
 
   panel.classList.remove("hidden");
   $("actions").classList.add("hidden");
   $("question").classList.add("hidden");
+  announce(`${title} ${verdict.summary}`);
 }
 
 // ------------------------------------------------------------------ progress
@@ -510,28 +596,42 @@ function renderVerdict(data) {
 function renderProgress(stats) {
   const box = $("progress");
   box.replaceChildren();
-  box.classList.remove("hidden");
 
+  // Before the first answer there is no standing, and "0 of 0 correct" is not
+  // a scoreboard, it is a reminder that nothing has happened yet.
   const empty = !stats || !stats.drills;
+  box.classList.toggle("hidden", empty);
+  if (empty) return;
 
-  const tally = el("div", "tally");
-  const cells = [
-    [`${stats ? stats.correct : 0} of ${stats ? stats.drills : 0}`, "correct"],
-    [`${stats ? stats.harmful : 0}`, "harmful"],
-    [`${stats ? stats.streak : 0}`, "in a row"],
+  const drills = stats ? stats.drills : 0;
+  const correct = stats ? stats.correct : 0;
+  const harmful = stats ? stats.harmful : 0;
+  const streak = stats ? stats.streak : 0;
+
+  // The three numbers a person actually wants after an answer: how many were
+  // right, whether anything dangerous was given away, and the current run.
+  box.append(el("p", "section-label", "Your standing"));
+  const grid = el("div", "stats");
+  const tiles = [
+    [`${correct}`, `of ${drills} correct`, drills && correct === drills ? "good" : ""],
+    [
+      `${harmful}`,
+      harmful === 1 ? "risky answer" : "risky answers",
+      harmful ? "bad" : drills ? "good" : "",
+    ],
+    [`${streak}`, "in a row", streak ? "good" : ""],
   ];
-  for (const [index, [value, label]] of cells.entries()) {
-    if (index) tally.append(el("span", "sep", "·"));
-    const cell = el("span");
-    cell.append(el("b", null, value), document.createTextNode(label));
-    tally.append(cell);
+  for (const [value, label, tone] of tiles) {
+    const tile = el("div", tone ? `stat ${tone}` : "stat");
+    tile.append(el("b", null, value), el("span", null, label));
+    grid.append(tile);
   }
-  box.append(tally);
+  box.append(grid);
 
   // Difficulty is the machine's own record, so it stays folded away until
   // someone asks for it. Nine rows of levels is not the task on screen.
   const more = el("details", "families");
-  more.append(el("summary", null, empty ? "The curriculum" : "Difficulty by family"));
+  more.append(el("summary", null, "Difficulty by family"));
   for (const category of state.categories) {
     // Genuine messages are the control, not a family: they have no levels,
     // so a difficulty row for them would be three pips that mean nothing.
@@ -539,13 +639,13 @@ function renderProgress(stats) {
     const stat = stats && stats.categories ? stats.categories[category.id] : null;
     const level = (stats && stats.levels && stats.levels[category.id]) || 1;
 
-    const row = el("div", stat || !empty ? "mrow" : "mrow dim");
+    const row = el("div", "mrow");
     row.append(el("span", null, category.label));
 
     const pips = el("div", "pips");
     for (let step = 1; step <= 3; step += 1) {
       const pip = el("i");
-      if (step <= level && (stat || empty)) pip.className = "on";
+      if (step <= level) pip.className = "on";
       pips.append(pip);
     }
     row.append(pips);
@@ -567,6 +667,7 @@ async function begin(name) {
     state.profile = name;
     $("setup").classList.add("hidden");
     $("caption").classList.add("hidden");
+    $("name").removeAttribute("aria-invalid");
     $("run").classList.remove("hidden");
     renderQuestion();
     // One request: the profile is created by the drill that is served for it.
@@ -581,8 +682,13 @@ async function begin(name) {
     const note = $("setupError");
     note.textContent = String(error.message || error);
     note.classList.remove("hidden");
+    $("name").setAttribute("aria-invalid", "true");
   }
 }
+
+// The field comes back prefilled with the last name. Clicking it selects the
+// whole name, so typing replaces it instead of producing "MumMum".
+$("name").addEventListener("focus", (event) => event.target.select());
 
 $("startForm").addEventListener("submit", (event) => {
   event.preventDefault();
@@ -612,6 +718,9 @@ $("startForm").addEventListener("submit", (event) => {
 
   $("dot").className = meta.model ? "dot live" : "dot off";
   $("statusText").textContent = meta.model ? "Agent ready" : "Code only";
+  $("status").title = meta.model
+    ? "A Sprites connector is attached, so the agent can write."
+    : "No connector attached. Code still grades every answer.";
 
   if (sample && sample.drill) renderPhone(sample.drill);
 })();

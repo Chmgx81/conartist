@@ -30,22 +30,24 @@
 <main class="stage">
 
   <section class="pitch" id="setup">
-    <h1 class="display">Your family gets the text.<br>You answer it.</h1>
+    <p class="eyebrow">Scam rehearsal</p>
+    <h1 class="display">Your family gets the text.<br>You answer as them.</h1>
     <p class="lede">
-      The texts that actually arrive on a phone. You answer as the person you
-      name. Code marks it, and the agent writes the next message from whatever
-      fooled them.
+      The texts that actually arrive on a phone. Name the person, then answer
+      as them. Code marks the sentence that should have stopped you, and the
+      agent writes the next message from whatever fooled them.
     </p>
 
     <form class="start" id="startForm" autocomplete="off">
       <label class="sr" for="name">Name of the person training</label>
-      <input id="name" maxlength="40" placeholder="Their name, for example Mum" spellcheck="false">
-      <button class="primary" id="start" type="submit">Begin</button>
+      <input id="name" maxlength="40" placeholder="Their name, for example Mum"
+             spellcheck="false" aria-describedby="setupError">
+      <button class="primary" id="start" type="submit">Begin the first drill</button>
     </form>
 
     <p class="error hidden" id="setupError" role="alert"></p>
 
-    <p class="facts">63 messages &middot; 8 scam families &middot; 1 in 6 served is real</p>
+    <p class="facts">63 messages &middot; 8 scam families &middot; 1 in 6 drills is real</p>
   </section>
 
   <section class="phone" id="phone" aria-label="The message">
@@ -88,13 +90,16 @@
 
   <p class="caption" id="caption">Sample drill. Nothing is scored yet.</p>
 
-  <section class="task hidden" id="run" aria-live="polite">
+  <section class="task hidden" id="run">
     <p class="question" id="question">What would you do?</p>
+    <div class="errorbox hidden" id="errorBox" role="alert"></div>
     <div class="actions" id="actions"></div>
     <div class="verdict hidden" id="verdict"></div>
   </section>
 
-  <section class="progress hidden" id="progress"></section>
+  <section class="progress hidden" id="progress" aria-label="Your standing"></section>
+
+  <p class="sr" id="announce" role="status" aria-live="polite"></p>
 </main>
 
 <footer class="foot">

@@ -31,6 +31,18 @@
     monospace;
 
   --ease: cubic-bezier(.2, .75, .2, 1);
+
+  /* One spacing and radius scale, so unrelated components stop inventing
+     11px, 12px and 13px gaps that are meant to be the same thing. */
+  --s1: 4px;
+  --s2: 8px;
+  --s3: 12px;
+  --s4: 16px;
+  --s5: 22px;
+  --s6: 32px;
+  --r-sm: 8px;
+  --r-md: 12px;
+  --r-lg: 16px;
 }
 
 * { box-sizing: border-box; }
@@ -422,7 +434,19 @@ mark.hit[style] { animation: mark 260ms var(--ease) both; animation-delay: var(-
 
 /* ------------------------------------------------------------------ pitch */
 
-.pitch { display: flex; flex-direction: column; gap: 14px; }
+.pitch { display: flex; flex-direction: column; gap: var(--s3); }
+
+/* The reference screens open with a small uppercase label over a bold title.
+   It tells a first-time visitor what kind of thing this is before the hook. */
+.eyebrow {
+  margin: 2px 0 -4px;
+  font-family: var(--mono);
+  font-size: 11px;
+  font-weight: 500;
+  letter-spacing: .12em;
+  text-transform: uppercase;
+  color: var(--ink-3);
+}
 
 .caption {
   margin: -10px 0 0;
@@ -435,6 +459,7 @@ mark.hit[style] { animation: mark 260ms var(--ease) both; animation-delay: var(-
 
 .display {
   margin: 0;
+  text-wrap: balance;
   font-size: 34px;
   line-height: 1.12;
   font-weight: 620;
@@ -450,16 +475,19 @@ mark.hit[style] { animation: mark 260ms var(--ease) both; animation-delay: var(-
   color: var(--ink-2);
 }
 
+/* One decision per screen: name, then a full-width button. The button is the
+   only way forward, so it gets the width of the column and the whole tap. */
 .start {
   display: flex;
-  gap: 8px;
-  margin-top: 2px;
+  flex-direction: column;
+  gap: var(--s2);
+  margin-top: var(--s1);
 }
 
 .start input {
-  flex: 1;
+  width: 100%;
   min-width: 0;
-  height: 48px;
+  height: 50px;
   padding: 0 14px;
   border: 1px solid var(--line);
   border-radius: 11px;
@@ -474,7 +502,8 @@ mark.hit[style] { animation: mark 260ms var(--ease) both; animation-delay: var(-
 .start input:focus { border-color: var(--ink); outline: none; }
 
 .primary {
-  height: 48px;
+  width: 100%;
+  height: 52px;
   padding: 0 20px;
   border: 0;
   border-radius: 11px;
@@ -486,6 +515,7 @@ mark.hit[style] { animation: mark 260ms var(--ease) both; animation-delay: var(-
 }
 
 .primary:hover { background: #25281e; }
+.primary:focus-visible { outline: 2px solid var(--ink); outline-offset: 3px; }
 .primary:active { transform: scale(.985); }
 .primary:disabled { background: #7c8172; cursor: progress; }
 
@@ -496,7 +526,7 @@ mark.hit[style] { animation: mark 260ms var(--ease) both; animation-delay: var(-
 }
 
 .facts {
-  margin: 6px 0 0;
+  margin: 2px 0 0;
   font-family: var(--mono);
   font-size: 11px;
   letter-spacing: .03em;
@@ -544,6 +574,14 @@ mark.hit[style] { animation: mark 260ms var(--ease) both; animation-delay: var(-
 }
 
 .act:first-child { border-top: 0; }
+
+/* The actions card clips its children, so the page-level focus outline would
+   vanish on a row. Draw this one inside the row. */
+.act:focus-visible {
+  outline: 2px solid var(--ink);
+  outline-offset: -3px;
+  background: var(--wash);
+}
 .act:hover { background: var(--wash); }
 .act:active { background: #eceee4; }
 .act:disabled { cursor: default; }
@@ -724,14 +762,26 @@ mark.hit[style] { animation: mark 260ms var(--ease) both; animation-delay: var(-
   color: var(--ink-3);
 }
 
-.expected {
-  margin: 16px 0 0;
-  font-size: 13.5px;
-  line-height: 1.5;
-  color: var(--ink-2);
+/* The takeaway gets a surface of its own, so it is not one more grey line
+   between the coach and the button. */
+.safeanswer {
+  margin: var(--s4) 0 0;
+  padding: 10px 13px;
+  border-left: 2px solid var(--green);
+  border-radius: 0 10px 10px 0;
+  background: var(--green-wash);
 }
 
-.expected b { color: var(--ink); font-weight: 600; }
+.safeanswer span {
+  display: block;
+  margin-bottom: 1px;
+  font-family: var(--mono);
+  font-size: 11px;
+  letter-spacing: .05em;
+  color: var(--green);
+}
+
+.safeanswer b { font-size: 15px; font-weight: 600; color: var(--ink); }
 
 .next {
   display: flex;
@@ -752,6 +802,8 @@ mark.hit[style] { animation: mark 260ms var(--ease) both; animation-delay: var(-
 }
 
 .next:hover { background: #25281e; }
+.next:focus-visible { outline: 2px solid var(--ink); outline-offset: 3px; }
+.next[disabled] { cursor: progress; background: #4f5449; }
 .next:active { transform: scale(.995); }
 
 .next .arrow {
@@ -776,35 +828,55 @@ mark.hit[style] { animation: mark 260ms var(--ease) both; animation-delay: var(-
   height: 6px;
   border-radius: 50%;
   background: var(--ochre);
+  animation: wait 1.4s ease-in-out infinite;
+}
+
+/* A quiet pulse, because this line is the only thing on screen that is still
+   happening. It stops for anyone who asked motion to stop. */
+@keyframes wait {
+  50% { opacity: .3; }
 }
 
 /* --------------------------------------------------------------- progress */
 
-.progress {
-  font-family: var(--mono);
-  font-size: 11px;
-  color: var(--ink-3);
+.progress { display: flex; flex-direction: column; gap: var(--s2); }
+.progress .section-label { margin: 3px 0 0; }
+
+/* Three numbers in one card, the way the reference apps show standing: the
+   figure does the work, the label explains it underneath. */
+.stats {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  border: 1px solid var(--line);
+  border-radius: var(--r-lg);
+  background: var(--card);
+  overflow: hidden;
 }
 
-.tally {
-  display: flex;
-  align-items: baseline;
-  gap: 9px;
-  flex-wrap: wrap;
-}
+.stat { padding: 10px 13px 11px; }
+.stat + .stat { border-left: 1px solid var(--line-2); }
 
-.tally span { display: inline-flex; align-items: baseline; gap: 5px; }
-
-.tally .sep { color: #b6baac; }
-
-.tally b {
-  font-size: 13px;
-  font-weight: 600;
-  color: var(--ink);
+.stat b {
+  display: block;
+  font-size: 21px;
+  font-weight: 620;
+  line-height: 1.15;
+  letter-spacing: -.02em;
   font-variant-numeric: tabular-nums;
 }
 
-.families { margin-top: 12px; }
+.stat span {
+  display: block;
+  margin-top: 2px;
+  font-size: 12px;
+  line-height: 1.3;
+  color: var(--ink-3);
+}
+
+.stat.good b { color: var(--green); }
+.stat.bad b { color: var(--red); }
+
+.families { margin-top: 2px; }
 
 .families summary {
   font-family: var(--mono);
@@ -846,6 +918,38 @@ mark.hit[style] { animation: mark 260ms var(--ease) both; animation-delay: var(-
 
 .pips i.on { background: var(--ink-2); }
 
+/* ------------------------------------------------------------------- error */
+
+.errorbox {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--s3);
+  padding: 11px 14px;
+  border: 1px solid #e6c9c2;
+  border-radius: var(--r-md);
+  background: var(--red-wash);
+  font-size: 14px;
+  line-height: 1.45;
+  color: var(--ink);
+}
+
+.errorbox p { margin: 0; }
+
+.errorbox button {
+  flex: none;
+  height: 36px;
+  padding: 0 13px;
+  border: 1px solid var(--ink);
+  border-radius: var(--r-sm);
+  background: var(--card);
+  color: var(--ink);
+  font: 600 13px/1 var(--sans);
+  cursor: pointer;
+}
+
+.errorbox button:hover { background: var(--wash); }
+
 /* ------------------------------------------------------------------- foot */
 
 .foot {
@@ -855,7 +959,7 @@ mark.hit[style] { animation: mark 260ms var(--ease) both; animation-delay: var(-
   padding: 14px 20px 26px;
   display: flex;
   flex-wrap: wrap;
-  gap: 7px;
+  gap: 4px 14px;
   border-top: 1px solid var(--line);
   font-family: var(--mono);
   font-size: 11px;
@@ -863,7 +967,8 @@ mark.hit[style] { animation: mark 260ms var(--ease) both; animation-delay: var(-
   color: var(--ink-3);
 }
 
-.foot .sep { opacity: .55; }
+/* Wrapped rows used to end in a dangling "·". The gap is the separator. */
+.foot .sep { display: none; }
 
 /* ------------------------------------------------------------------ small */
 
@@ -871,6 +976,9 @@ mark.hit[style] { animation: mark 260ms var(--ease) both; animation-delay: var(-
   .bar { padding: 0 14px; height: 54px; }
   .stage { padding: 16px 12px 26px; gap: 18px; }
   .display { font-size: 27px; }
+  .stat { padding: 9px 10px 10px; }
+  .stat b { font-size: 19px; }
+  .stat span { font-size: 11px; }
   .lede { font-size: 14.5px; }
   .bubble { max-width: 100%; }
   .body { font-size: 16px; }
@@ -878,6 +986,8 @@ mark.hit[style] { animation: mark 260ms var(--ease) both; animation-delay: var(-
   .outcome { font-size: 27px; }
   .foot { padding: 12px 14px 22px; }
   .phone { border-radius: 22px; }
+  .start input, .primary { height: 52px; }
+  .foot { gap: 4px 12px; }
 }
 
 @media (prefers-reduced-motion: reduce) {
