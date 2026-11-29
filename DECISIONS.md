@@ -199,6 +199,11 @@ long breaks. The number frame says **one person, one evening**, and the card
 states that the first ten and the last ten were both 90% — no improvement
 claimed, because there was none to claim.
 
+That one person is me, answering as "Mum". A number that reads as *my mother
+did this* would be false, so the final frame says "the builder, answering as his
+mother" and the README says the same. It is a weaker number than the one a
+judge might assume, and it is the true one.
+
 ## D15. The demo pauses the recorder while the agent writes, and cuts nothing else
 
 The written drill is the product, and it is a network call to a model through a

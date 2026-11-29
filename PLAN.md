@@ -38,10 +38,10 @@ Done:
   marked sentences on answer, verdict scrolled into view, no webfonts.
 - Field research written up in `RESEARCH.md`, including the three claims that
   the evidence does not support.
-- Measurement on one real person, 21 drills on the live Sprite: 19 correct,
+- Measurement on the builder, answering as his mother (profile "Mum"), 21 drills on the live Sprite: 19 correct,
   0 harmful, 2 false alarms on genuine messages, first ten 90% and last ten
   90%. The run took 66 minutes with two long breaks, so it is one person, one
-  evening, not one sitting.
+  evening, not one sitting — and the person was the builder, not a parent.
 - Bug found by that run and fixed: a rejected model sample wiped the connector
   cache, so the header fell back to "Code only" and later misses reported no
   drill being written. `complete()` no longer forgets the endpoint on a failed

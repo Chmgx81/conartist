@@ -151,7 +151,7 @@ uv run --with ruff --python 3.13 ruff check .
 uv run --with mypy --python 3.13 mypy
 ```
 
-213 tests. They cover the grader, the drill selector, the HTTP surface, the
+217 tests. They cover the grader, the drill selector, the HTTP surface, the
 threading model, connector discovery, and every rule that decides whether a
 model-written drill is allowed to exist.
 
@@ -169,8 +169,9 @@ than flattering it.
 
 ### The one run, as it happened
 
-One person, 21 drills on the live Sprite, over 66 minutes with two breaks in
-it — one evening, not one sitting.
+One person — me, naming the profile **Mum** and answering as her — 21 drills on
+the live Sprite, over 66 minutes with two breaks in it: one evening, not one
+sitting.
 
 | | |
 |---|---|
@@ -179,8 +180,8 @@ it — one evening, not one sitting.
 | Genuine messages refused | 2 |
 | First ten, then last ten | 90% → 90% |
 
-No improvement, and none is claimed: this person was already careful, and the
-two errors were the *other* failure — both were real messages (a parcel
+No improvement, and none is claimed: I was already careful, and the two errors
+were the *other* failure — both were real messages (a parcel
 confirmation, a clinic reminder) treated as attacks. A trainer that only
 taught suspicion would have called that run perfect. That is the finding worth
 more than a rising line.
@@ -205,8 +206,10 @@ more than a rising line.
 - The corpus is written for an international English-speaking reader: dollars,
   euros and pounds, invented brands, no local institution. The patterns travel;
   the details do not.
-- The evidence is one person's before/after score, not a study. There is no
-  control group.
+- The evidence is my own before/after score. I named the profile "Mum" and
+  answered as her, so it measures whether a careful builder still slips on
+  messages he has not seen — not whether a real parent improves. It is not a
+  study and there is no control group.
 - That run produced no scam miss, so the written-drill mechanic — the part the
   product is for — never fired once. The demo answers a scam wrongly on
   purpose and labels it on screen, because waiting for a real relative to be
