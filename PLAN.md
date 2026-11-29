@@ -54,7 +54,8 @@ Done:
 - Demo video recorded, 59 seconds: live Sprite, one genuine message answered
   right, a labelled deliberate miss, the drill the agent wrote from it, three
   commands inside the Sprite, and the number.
-- Sprite URL is public; the repo flips public at submission.
+- Sprite URL and the repo are public; the demo is a release asset on the
+  repo, so the video link survives even if the Sprite is stopped.
 
 ## Order of work
 

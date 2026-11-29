@@ -16,7 +16,8 @@ Built for the Fly.io Hacksgiving hackathon, November 2026. The agent runs on a
 Sprite, and every model call goes through one Sprites connector (bring-your-own
 OpenRouter key) so no provider key exists on the machine.
 
-Demo video: (link added at submission)
+Demo video, 59 seconds, recorded on the live Sprite:
+https://github.com/Chmgx81/conartist/releases/download/demo/conartist-demo.mp4
 
 ---
 
