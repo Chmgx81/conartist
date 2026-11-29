@@ -14,7 +14,7 @@ import sqlite3
 import threading
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
-from urllib.parse import urlparse
+from urllib.parse import parse_qs, urlparse
 
 from . import coach, drills, grading, model, scheduler, store
 from .corpus import ACTIONS, BY_KEY, CATEGORY_LABELS, Drill
@@ -192,6 +192,14 @@ class Handler(BaseHTTPRequestHandler):
             return _json(
                 self, 200, {"profiles": store.list_profiles(store.thread_conn())}
             )
+        if path == "/api/stats":
+            # A scoreboard read, so `scripts/measure.py` can prove a name is
+            # cold before it starts. An unknown name reads as all zeros: the
+            # script asks before the profile exists.
+            name = (parse_qs(urlparse(self.path).query).get("profile") or [""])[0]
+            if not NAME_RE.match(name.strip()):
+                return _json(self, 400, {"error": "a profile name is required"})
+            return _json(self, 200, _summary(store.thread_conn(), name.strip()))
         return _json(self, 404, {"error": "not found"})
 
     def do_POST(self) -> None:  # noqa: N802 - BaseHTTPRequestHandler API

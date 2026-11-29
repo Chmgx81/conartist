@@ -533,6 +533,9 @@ function renderProgress(stats) {
   const more = el("details", "families");
   more.append(el("summary", null, empty ? "The curriculum" : "Difficulty by family"));
   for (const category of state.categories) {
+    // Genuine messages are the control, not a family: they have no levels,
+    // so a difficulty row for them would be three pips that mean nothing.
+    if (category.id === "genuine") continue;
     const stat = stats && stats.categories ? stats.categories[category.id] : null;
     const level = (stats && stats.levels && stats.levels[category.id]) || 1;
 

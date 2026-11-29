@@ -196,3 +196,26 @@ def test_unknown_static_path_is_not_a_file_read(base_url):
     with pytest.raises(urllib.error.HTTPError) as err:
         urllib.request.urlopen(f"{base_url}/../conartist/app.py", timeout=5)
     assert err.value.code == 404
+
+
+def test_stats_reads_cold_and_warm_profiles(base_url):
+    # `scripts/measure.py` asks this before it starts, and the name does not
+    # exist yet. A 404 there would make the measurement script unusable.
+    cold = _get(f"{base_url}/api/stats?profile=Unknown")
+    assert cold["drills"] == 0
+
+    _post(f"{base_url}/api/profiles", {"profile": "Measured"})
+    drill = _post(f"{base_url}/api/drill", {"profile": "Measured"})["drill"]
+    _post(
+        f"{base_url}/api/answer",
+        {"profile": "Measured", "key": drill["key"], "action": "ignore"},
+    )
+    warm = _get(f"{base_url}/api/stats?profile=Measured")
+    assert warm["drills"] == 1
+    assert warm["correct"] == 1
+
+
+def test_stats_requires_a_name(base_url):
+    with pytest.raises(urllib.error.HTTPError) as caught:
+        _get(f"{base_url}/api/stats?profile=")
+    assert caught.value.code == 400
