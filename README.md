@@ -9,8 +9,12 @@ Tuesday, writes new wordings on a timer, and costs nothing while idle.
 
 **Verify it in sixty seconds:** open https://conartist-b63gb.sprites.app, type
 a name, answer one message. Answer a scam wrongly and the agent writes you a
-new wording of that trick. No signup, no install; the grader is code, and the
+new wording of that trick. No signup, no install. The grader is code, and the
 tests run with `pip install -e '.[test]' && python3 -m pytest`.
+
+Built for the Fly.io Hacksgiving hackathon, November 2026. The agent runs on a
+Sprite, and every model call goes through one Sprites connector (bring-your-own
+OpenRouter key) so no provider key exists on the machine.
 
 Demo video: (link added at submission)
 
@@ -114,10 +118,16 @@ The connector is discovered by name, so the exact setup matters:
 Nothing is written to disk: the gateway attaches the credential on every call,
 and `conartist/model.py` only ever holds the connector's gateway URL.
 
-Check it from inside the Sprite:
+Check it from inside the Sprite. The code sits in `/home/sprite/app`, so the
+`cd` is part of the command:
 
 ```sh
-sprite exec -s conartist -- python3 -m conartist.model
+sprite exec -s conartist --no-stdin -- bash -lc 'cd /home/sprite/app && python3 -m conartist.model'
+```
+
+```
+openrouter: https://api.sprites.dev/v1/gateway/openrouter/<connection>
+chosen: openai/gpt-4o-mini
 ```
 
 To create the connector without the dashboard, the same thing is one call with
