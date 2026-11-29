@@ -144,17 +144,11 @@ openrouter: https://api.sprites.dev/v1/gateway/openrouter/<connection>
 chosen: openai/gpt-4o-mini
 ```
 
-To create the connector without the dashboard, the same thing is one call with
-an org token:
-
-```sh
-curl -X POST https://api.sprites.dev/v1/oauth/connections/api_key \
-  -H "Authorization: Bearer $SPRITES_TOKEN" \
-  -H "Content-Type: application/json" \
-  -d '{"provider":"openrouter","api_key":"sk-or-v1-...",
-       "access_policy":{"name_prefix":"conartist",
-                        "allowed_endpoints":["/v1/models","/v1/chat/completions"]}}'
-```
+The dashboard path above is the one that was used. Creating it from the API
+needs the same three things, and the connector type matters: a custom API
+connector carries the provider's base URL, which is why its routes have no
+`/v1` segment. `conartist/model.py` picks the routes from the connector type,
+so both kinds work once they are granted to this Sprite.
 
 ## Deploy to a Sprite
 

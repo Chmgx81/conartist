@@ -673,6 +673,23 @@ function loadMeta() {
   return Promise.all([api("/api/meta"), api("/api/sample").catch(() => null)]);
 }
 
+// The answer labels, the categories and the sample drill. Both the first load
+// and a retry go through here: a retry that fetched the metadata but dropped
+// it left the drill on screen with no buttons under it.
+function applyMeta([meta, sample]) {
+  state.actions = meta.actions;
+  state.categories = meta.categories;
+  for (const action of meta.actions) state.labels[action.id] = action.label;
+
+  $("dot").className = meta.model ? "dot live" : "dot off";
+  $("statusText").textContent = meta.model ? "Agent ready" : "Code only";
+  $("status").title = meta.model
+    ? "A Sprites connector is attached, so the agent can write."
+    : "No connector attached. Code still grades every answer.";
+
+  if (sample && sample.drill) renderPhone(sample.drill);
+}
+
 async function begin(name) {
   const button = $("start");
   button.disabled = true;
@@ -684,10 +701,10 @@ async function begin(name) {
     // every later click fail on the same rejected promise.
     if (state.ready) {
       try {
-        await state.ready;
+        applyMeta(await state.ready);
       } catch {
         state.ready = loadMeta();
-        await state.ready;
+        applyMeta(await state.ready);
       }
     }
     state.profile = name;
@@ -753,19 +770,7 @@ $("startForm").addEventListener("submit", (event) => {
   state.ready = loadMeta();
 
   try {
-    const [meta, sample] = await state.ready;
-
-    state.actions = meta.actions;
-    state.categories = meta.categories;
-    for (const action of meta.actions) state.labels[action.id] = action.label;
-
-    $("dot").className = meta.model ? "dot live" : "dot off";
-    $("statusText").textContent = meta.model ? "Agent ready" : "Code only";
-    $("status").title = meta.model
-      ? "A Sprites connector is attached, so the agent can write."
-      : "No connector attached. Code still grades every answer.";
-
-    if (sample && sample.drill) renderPhone(sample.drill);
+    applyMeta(await state.ready);
   } catch {
     // The screen must not sit on "Checking the agent" forever. Begin asks
     // again with a fresh request, so this is a message, not a dead end.

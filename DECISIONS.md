@@ -53,6 +53,9 @@ morning of a deadline.
 Competitors can read a public URL. The trade-off accepted: judges only see the
 recorded demo until the link is opened at submission time. Revisit at submission.
 
+**Resolved 2026-11-29:** the URL was opened when the entry was posted, and it
+stays public. The README says this instance is a demo, not a family's trainer.
+
 ## D7 — One page, six actions, no accounts (2026-11-27)
 
 A judge must reach a graded answer in under 20 seconds. Anything that asks them

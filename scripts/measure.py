@@ -135,9 +135,11 @@ def main() -> None:
     )
     print("=" * 68)
     print(
-        "\n  Method: same app, ten unseen drills cold, then ten more after the\n"
-        "  lesson text shown for each of the first ten. Difficulty rises inside\n"
-        "  a category after two correct answers, so the second half is harder.\n"
+        "\n  Method: same app, ten drills cold, then ten more after the lessons.\n"
+        "  lesson text shown for each of the first ten. A message can repeat: the\n"
+        "  app only guarantees it is not the one already on screen. Difficulty\n"
+        "  rises inside a category after two correct answers, so the second half\n"
+        "  is harder.\n"
         "  This is one person in one sitting. It is not a study."
     )
 

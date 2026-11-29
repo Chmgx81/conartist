@@ -135,6 +135,14 @@ def _maybe_write(drill: Drill, profile: str, outcome: str) -> bool:
         # alternative is a thread and a model call for a drill nobody will see.
         if store.pending_target(store.thread_conn(), profile) is not None:
             return False
+        # The slot is taken here, on the request thread, so the line in the UI
+        # is only shown when the agent can actually spend it. Reserving inside
+        # the thread meant the page promised a drill the quota then refused.
+        if not store.reserve_write(
+            store.thread_conn(), scheduler.MAX_WRITES_PER_DAY, scheduler.DAY_SECONDS
+        ):
+            log.info("daily write budget spent, no drill promised for %s", profile)
+            return False
         _writing[profile] = gate
 
     label = CATEGORY_LABELS.get(drill.category, drill.category).lower()
@@ -142,7 +150,7 @@ def _maybe_write(drill: Drill, profile: str, outcome: str) -> bool:
 
     def write() -> None:
         try:
-            scheduler.targeted(drill, profile, reason)
+            scheduler.targeted(drill, profile, reason, reserved=True)
         finally:
             # The drill is saved before this runs, so anyone woken here finds
             # it in the pending slot.

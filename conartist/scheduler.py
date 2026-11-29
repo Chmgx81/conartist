@@ -109,7 +109,9 @@ def top_up(
 # How long the agent's own writing takes is the model's business, not the
 # answer's. ``targeted`` runs on its own thread, after the grade is already on
 # screen, so a slow model delays nothing a person is waiting for.
-def targeted(drill: Drill, profile: str, reason: str) -> Drill | None:
+def targeted(
+    drill: Drill, profile: str, reason: str, reserved: bool = False
+) -> Drill | None:
     """Write one new drill for one person, in the shape of the one they missed.
 
     Returns the stored drill, or None when the model is unavailable, the
@@ -127,7 +129,9 @@ def targeted(drill: Drill, profile: str, reason: str) -> Drill | None:
     # spend without a learner.
     if store.pending_target(conn, profile) is not None:
         return None
-    if not store.reserve_write(conn, MAX_WRITES_PER_DAY, DAY_SECONDS):
+    if not reserved and not store.reserve_write(
+        conn, MAX_WRITES_PER_DAY, DAY_SECONDS
+    ):
         log.info("daily write budget spent, no drill written for %s", profile)
         return None
 
