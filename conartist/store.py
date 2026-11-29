@@ -231,6 +231,15 @@ def last_drill_key(conn: sqlite3.Connection, profile: str) -> str | None:
     return row["drill_key"] if row else None
 
 
+def writes_since(conn: sqlite3.Connection, seconds: float) -> int:
+    """How many model-written drills were stored in the last ``seconds``."""
+    row = conn.execute(
+        "SELECT COUNT(*) AS n FROM variants WHERE created_at > ?",
+        (time.time() - seconds,),
+    ).fetchone()
+    return int(row["n"]) if row else 0
+
+
 def save_variant(
     conn: sqlite3.Connection, drill: Drill, target_profile: str = ""
 ) -> bool:

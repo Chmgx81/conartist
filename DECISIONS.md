@@ -222,3 +222,26 @@ The alternative — miss again on camera when the write is slow — was in the p
 and is worse: the second miss is theatre, and it hides the only number a judge
 would want (how long the agent takes). The video states the wait; it just does
 not make anyone watch it.
+
+## D16. A public demo gets a ceiling, and stops listing names
+
+The URL is public for the length of a hackathon, and anyone who opens it can
+type a name, miss a drill on purpose and make the agent write. That is the
+product working, and it is also an open tap on the owner's connector credits.
+Three changes, all small:
+
+- **A daily ceiling.** `MAX_WRITES_PER_DAY = 24` in `scheduler.py`, checked
+  before the timer's top-up and before a targeted write. One family needs a
+  handful of new wordings a day; a script that creates profiles in a loop gets
+  twenty-four calls and then nothing.
+- **The coach remembers.** The same answer explains the same way every time, so
+  `coach()` memoises one explanation per drill and action. Repeating the route
+  no longer buys the model twice.
+- **No profile list.** `GET /api/profiles` returned every name on the machine
+  to anyone who asked. Nothing used it: the UI reads a scoreboard by name and
+  `scripts/measure.py` creates a profile with the POST route. It is gone.
+
+The generated-number check also had a real hole: `(555) 123-4567` and
+`555.123.4567` passed, because the old pattern only saw digits, spaces and
+hyphens. Separators are now removed before the digits are counted, so the
+punctuation a writer picks cannot hide a number.

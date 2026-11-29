@@ -8,6 +8,8 @@ because they are already stored in the corpus as text.
 
 from __future__ import annotations
 
+import threading
+
 from . import model
 from .corpus import Drill
 from .grading import Verdict
@@ -24,10 +26,24 @@ OUTCOME_PHRASES: dict[str, str] = {
 }
 
 
-def coach(drill: Drill, verdict: Verdict) -> str | None:
+# The same answer explains the same way every time, so the second read is
+# free. Without this the route is a way to spend the owner's connector credits
+# by asking for one explanation in a loop. A failure is remembered too: a model
+# that is down should not be called again on every request.
+_MEMO: dict[tuple[str, str], str | None] = {}
+_MEMO_LOCK = threading.Lock()
+MEMO_LIMIT = 256
+
+
+def coach(drill: Drill, verdict: Verdict, action: str = "") -> str | None:
     """A short, human explanation of a verdict that code already decided."""
     if verdict.outcome == "correct":
         return None
+
+    memo_key = (drill.key, action)
+    with _MEMO_LOCK:
+        if memo_key in _MEMO:
+            return _MEMO[memo_key]
 
     reasons = "; ".join(verdict.lessons) or "no warning signs were present"
     prompt = (
@@ -38,4 +54,11 @@ def coach(drill: Drill, verdict: Verdict) -> str | None:
         "Write two sentences: what this pattern was, and one thing to do "
         "instead next time. Do not repeat the message back."
     )
-    return model.complete(prompt, max_tokens=120, timeout=COACH_TIMEOUT, fallback=False)
+    text = model.complete(
+        prompt, max_tokens=120, timeout=COACH_TIMEOUT, fallback=False
+    )
+    with _MEMO_LOCK:
+        if len(_MEMO) >= MEMO_LIMIT:
+            _MEMO.clear()
+        _MEMO[memo_key] = text
+    return text

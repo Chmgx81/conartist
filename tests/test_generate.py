@@ -122,6 +122,45 @@ def test_the_synthetic_number_range_is_allowed():
 
 
 @pytest.mark.parametrize(
+    "number",
+    [
+        "(555) 123-4567",
+        "555.123.4567",
+        "555 123 4567",
+        "+44 20 7946 0958",
+    ],
+)
+def test_a_number_cannot_hide_behind_punctuation(number):
+    """Separators are a habit, not a guarantee. A parenthesised or dotted
+    number is still a number a person could dial."""
+    body = (
+        f"Parcel NL7712090 is held. Ring {number} before 6pm or it goes back. "
+        "This is the last notice we send."
+    )
+    assert generate.check(body, LINKLESS) == "real-looking number"
+
+
+def test_the_agent_stops_writing_once_the_daily_budget_is_spent(conn, monkeypatch):
+    """One family needs a few wordings a day. A loop of misses, or a loop of
+    profiles, does not get unlimited model calls: the ceiling is a number in
+    the code, not a hope."""
+    for index in range(scheduler.MAX_WRITES_PER_DAY):
+        assert store.save_variant(conn, _drill(key=f"gen-budget{index:04d}"))
+    assert scheduler.budget_left(conn) == 0
+
+    def explode(*args, **kwargs):
+        raise AssertionError("the model was called past the daily budget")
+
+    monkeypatch.setattr(scheduler.model, "available", lambda: True)
+    monkeypatch.setattr(generate, "from_template", explode)
+    # `targeted` opens the app's own connection; point it at this test's file.
+    monkeypatch.setattr(store, "thread_conn", lambda: conn)
+
+    assert scheduler.top_up(conn) == []
+    assert scheduler.targeted(PARCEL, "Spent", "because") is None
+
+
+@pytest.mark.parametrize(
     ("body", "reason"),
     [
         ("too short", "length"),

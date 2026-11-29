@@ -36,6 +36,18 @@ SLOTS: tuple[tuple[str, int], ...] = tuple(
 
 DEFAULT_INTERVAL_SECONDS = 6 * 60 * 60
 
+# A ceiling on what the agent may spend without anyone asking. One family needs
+# a handful of new wordings a day. A stranger who answers badly a thousand times
+# does not get a thousand model calls, and neither does a script that creates
+# profiles in a loop.
+MAX_WRITES_PER_DAY = 24
+DAY_SECONDS = 24 * 60 * 60
+
+
+def budget_left(conn: sqlite3.Connection) -> int:
+    """How many more drills the agent may write today."""
+    return max(0, MAX_WRITES_PER_DAY - store.writes_since(conn, DAY_SECONDS))
+
 
 def thin_slots(
     conn: sqlite3.Connection, target: int = TARGET_PER_SLOT
@@ -54,6 +66,11 @@ def top_up(
     """Write up to ``limit`` new drills. Returns the ones that were accepted."""
     if not model.available():
         log.info("no model connector, nothing generated")
+        return []
+
+    limit = min(limit, budget_left(conn))
+    if limit <= 0:
+        log.info("daily write budget spent, nothing generated")
         return []
 
     rng = rng or random.Random()  # noqa: S311 - variety, not secrets
@@ -102,6 +119,9 @@ def targeted(drill: Drill, profile: str, reason: str) -> Drill | None:
     # One pending message per person. Piling up drills nobody will see is
     # spend without a learner.
     if store.pending_target(conn, profile) is not None:
+        return None
+    if budget_left(conn) <= 0:
+        log.info("daily write budget spent, no drill written for %s", profile)
         return None
 
     written = generate.from_template(drill, reason=reason)

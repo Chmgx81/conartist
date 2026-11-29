@@ -32,7 +32,11 @@ URL_RE = re.compile(r"https?://\S+", re.IGNORECASE)
 # The prompt names the parts of the drill, and a model that copies those names
 # has written notes about a message instead of a message.
 LABEL_RE = re.compile(r"\b(SENDER|MESSAGE|SUBJECT|DRILL)\s*:", re.IGNORECASE)
-DIGIT_RUN_RE = re.compile(r"\d[\d\s-]{8,}")
+# A phone number is written differently in every country and every habit:
+# 0800 123 4567, (555) 123-4567, 555.123.4567. Separators are removed before
+# the digits are counted, so the punctuation a writer picks cannot hide one.
+SEPARATORS_RE = re.compile(r"[\s\-()./]")
+PHONE_DIGITS_RE = re.compile(r"\d{9,}")
 SYNTHETIC_TLD = ".invalid"
 
 # A European message may carry one of these. They are not ASCII, but they are
@@ -169,9 +173,8 @@ def check(body: str, template: Drill) -> str | None:
     # nothing about what the message is asking the reader to do.
     prose = URL_RE.sub(" ", body)
 
-    for run in DIGIT_RUN_RE.findall(body):
-        digits = re.sub(r"\D", "", run)
-        if len(digits) >= 9 and "000" not in digits:
+    for run in PHONE_DIGITS_RE.findall(SEPARATORS_RE.sub("", body)):
+        if "000" not in run:
             return "real-looking number"
 
     for flag in template.flags:

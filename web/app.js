@@ -667,14 +667,29 @@ function renderProgress(stats) {
 
 // --------------------------------------------------------------------- start
 
+// The six answer labels and the sample drill. Both are needed before a drill
+// can be answered, and both are cheap, so they travel together.
+function loadMeta() {
+  return Promise.all([api("/api/meta"), api("/api/sample").catch(() => null)]);
+}
+
 async function begin(name) {
   const button = $("start");
   button.disabled = true;
   button.textContent = "Starting";
   try {
     // The six answer labels come from the server. A fast typist on a slow
-    // link could otherwise start a drill with no buttons under it.
-    if (state.ready) await state.ready;
+    // link could otherwise start a drill with no buttons under it. A failed
+    // first fetch is asked again here, so one bad moment at load cannot make
+    // every later click fail on the same rejected promise.
+    if (state.ready) {
+      try {
+        await state.ready;
+      } catch {
+        state.ready = loadMeta();
+        await state.ready;
+      }
+    }
     state.profile = name;
     $("setup").classList.add("hidden");
     $("caption").classList.add("hidden");
@@ -691,9 +706,19 @@ async function begin(name) {
     button.disabled = false;
     button.textContent = "Begin";
     const note = $("setupError");
-    note.textContent = String(error.message || error);
+    const message = String(error.message || error);
+    // A Sprite that did not answer is not the person's name being wrong, and
+    // saying so would send them editing a field that was fine.
+    const aboutName = /name/i.test(message);
+    note.textContent = aboutName
+      ? message
+      : "The Sprite did not answer. Try again in a moment.";
     note.classList.remove("hidden");
-    $("name").setAttribute("aria-invalid", "true");
+    if (aboutName) {
+      $("name").setAttribute("aria-invalid", "true");
+    } else {
+      $("name").removeAttribute("aria-invalid");
+    }
   }
 }
 
@@ -704,7 +729,16 @@ $("name").addEventListener("focus", (event) => event.target.select());
 $("startForm").addEventListener("submit", (event) => {
   event.preventDefault();
   const name = $("name").value.trim();
-  if (name) begin(name);
+  if (!name) {
+    // A button that looks dead is worse than a sentence saying what is wrong.
+    const note = $("setupError");
+    note.textContent = "Type a name first. Any name works, and it stays here.";
+    note.classList.remove("hidden");
+    $("name").setAttribute("aria-invalid", "true");
+    $("name").focus();
+    return;
+  }
+  begin(name);
 });
 
 // ----------------------------------------------------------------- bootstrap
@@ -716,22 +750,28 @@ $("startForm").addEventListener("submit", (event) => {
   const saved = localStorage.getItem("conartist.profile");
   if (saved) $("name").value = saved;
 
-  state.ready = Promise.all([
-    api("/api/meta"),
-    api("/api/sample").catch(() => null),
-  ]);
+  state.ready = loadMeta();
 
-  const [meta, sample] = await state.ready;
+  try {
+    const [meta, sample] = await state.ready;
 
-  state.actions = meta.actions;
-  state.categories = meta.categories;
-  for (const action of meta.actions) state.labels[action.id] = action.label;
+    state.actions = meta.actions;
+    state.categories = meta.categories;
+    for (const action of meta.actions) state.labels[action.id] = action.label;
 
-  $("dot").className = meta.model ? "dot live" : "dot off";
-  $("statusText").textContent = meta.model ? "Agent ready" : "Code only";
-  $("status").title = meta.model
-    ? "A Sprites connector is attached, so the agent can write."
-    : "No connector attached. Code still grades every answer.";
+    $("dot").className = meta.model ? "dot live" : "dot off";
+    $("statusText").textContent = meta.model ? "Agent ready" : "Code only";
+    $("status").title = meta.model
+      ? "A Sprites connector is attached, so the agent can write."
+      : "No connector attached. Code still grades every answer.";
 
-  if (sample && sample.drill) renderPhone(sample.drill);
+    if (sample && sample.drill) renderPhone(sample.drill);
+  } catch {
+    // The screen must not sit on "Checking the agent" forever. Begin asks
+    // again with a fresh request, so this is a message, not a dead end.
+    $("statusText").textContent = "Not connected";
+    const note = $("setupError");
+    note.textContent = "The Sprite did not answer. Begin will try again.";
+    note.classList.remove("hidden");
+  }
 })();

@@ -207,10 +207,6 @@ class Handler(BaseHTTPRequestHandler):
             )
         if path == "/api/sample":
             return _json(self, 200, {"drill": BY_KEY[SAMPLE_KEY].public()})
-        if path == "/api/profiles":
-            return _json(
-                self, 200, {"profiles": store.list_profiles(store.thread_conn())}
-            )
         if path == "/api/stats":
             # A scoreboard read, so `scripts/measure.py` can prove a name is
             # cold before it starts. An unknown name reads as all zeros: the
@@ -296,7 +292,9 @@ class Handler(BaseHTTPRequestHandler):
                 if not store.answered(conn, name, drill.key, action):
                     return _json(self, 409, {"coach": None})
                 verdict = grading.grade(drill, action)
-                return _json(self, 200, {"coach": coach.coach(drill, verdict)})
+                return _json(
+                    self, 200, {"coach": coach.coach(drill, verdict, action)}
+                )
         except KeyError:
             return _json(self, 400, {"error": "unknown drill"})
         except ValueError as exc:

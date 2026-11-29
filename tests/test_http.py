@@ -39,6 +39,14 @@ def base_url(tmp_path_factory):
     monkey.undo()
 
 
+@pytest.fixture(autouse=True)
+def fresh_coach_memo():
+    """The coach remembers what it already explained, so a test that counts
+    model calls must start from an empty memo."""
+    coach._MEMO.clear()
+    yield
+
+
 def _post(url: str, payload: dict) -> dict:
     request = urllib.request.Request(
         url,
@@ -260,3 +268,38 @@ def test_stats_requires_a_name(base_url):
     with pytest.raises(urllib.error.HTTPError) as caught:
         _get(f"{base_url}/api/stats?profile=")
     assert caught.value.code == 400
+
+
+def test_coach_explains_one_answer_once(base_url, monkeypatch):
+    """The route is reachable by anyone who has answered a drill. Asking for
+    the same explanation twice must not buy the model twice."""
+    calls: list[int] = []
+
+    def complete(*args, **kwargs):
+        calls.append(1)
+        return "The fee was the tell."
+
+    monkeypatch.setattr(coach.model, "complete", complete)
+    _post(f"{base_url}/api/profiles", {"profile": "Twice"})
+    drill = _post(f"{base_url}/api/drill", {"profile": "Twice"})["drill"]
+    _post(
+        f"{base_url}/api/answer",
+        {"profile": "Twice", "key": drill["key"], "action": "pay"},
+    )
+    first = _post(
+        f"{base_url}/api/coach",
+        {"profile": "Twice", "key": drill["key"], "action": "pay"},
+    )
+    second = _post(
+        f"{base_url}/api/coach",
+        {"profile": "Twice", "key": drill["key"], "action": "pay"},
+    )
+    assert first["coach"] == second["coach"] == "The fee was the tell."
+    assert len(calls) == 1
+
+
+def test_the_profile_list_cannot_be_read_by_a_stranger(base_url):
+    """A list of family names is not something a public demo hands out."""
+    with pytest.raises(urllib.error.HTTPError) as err:
+        _get(f"{base_url}/api/profiles")
+    assert err.value.code == 404

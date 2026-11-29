@@ -162,7 +162,7 @@ uv run --with ruff --python 3.13 ruff check .
 uv run --with mypy --python 3.13 mypy
 ```
 
-217 tests. They cover the grader, the drill selector, the HTTP surface, the
+224 tests. They cover the grader, the drill selector, the HTTP surface, the
 threading model, connector discovery, and every rule that decides whether a
 model-written drill is allowed to exist.
 
@@ -170,7 +170,8 @@ model-written drill is allowed to exist.
 
 `scripts/measure.py` drives the running app over HTTP and asks a person to play
 ten drills cold, then ten more after reading the lessons. It prints the tally
-and the method. It will happily print a worse score after the lessons; it is a
+and the method. The table below is a separate run: twenty-one drills answered
+by one person in the browser, not by the script. It will happily print a worse score after the lessons; it is a
 measurement, not a demo.
 
 What it does **not** do: a control group, a second sitting, or more than one
