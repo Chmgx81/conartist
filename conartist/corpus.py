@@ -200,7 +200,8 @@ FLAGS: dict[str, str] = {
         "It asks you to keep it quiet, which is how fraud avoids being checked."
     ),
     "channel_switch": (
-        "It wants to move to another app where nobody can see the conversation."
+        "It steers the conversation to a channel the sender controls, so the "
+        "story cannot be checked on a number you already know."
     ),
     "remote_access": "It wants remote control of your device or a code that grants it.",
     "personal_detail_bait": "It asks you to confirm details it should already have.",
