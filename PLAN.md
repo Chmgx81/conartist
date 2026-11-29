@@ -27,7 +27,7 @@ Done:
 - Evidence rail: each warning sign quotes the sentence that carries it.
 - Targeted drills: after a miss the agent writes one new wording for that
   person, served once and labelled with the reason.
-- HTTP surface, browser UI, no dependencies, 211 tests, ruff + mypy strict.
+- HTTP surface, browser UI, no dependencies, 217 tests, ruff + mypy strict.
 - Model-written drill variants behind a code validator.
 - Scheduler that stocks thin slots and answers misses on a six-hour timer.
 - Deployed to Sprite `conartist` (service + run.sh), database at
@@ -47,8 +47,13 @@ Done:
   drill being written. `complete()` no longer forgets the endpoint on a failed
   completion, and one person cannot have two drills written at once.
 
-- Demo video recorded, 49 seconds: live Sprite, a labelled deliberate miss, the
-  drill the agent wrote from it, the log line, and the number.
+- Interface pass: one hierarchy a stranger can follow (eyebrow, one sentence
+  per line, full-width primary), every state visible (fetching, retrying,
+  standing that hides until there is one), and a failed request that says so
+  with a way back. Checked at 1280x800 and 390x844, keyboard included.
+- Demo video recorded, 59 seconds: live Sprite, one genuine message answered
+  right, a labelled deliberate miss, the drill the agent wrote from it, three
+  commands inside the Sprite, and the number.
 - Sprite URL is public; the repo flips public at submission.
 
 ## Order of work
@@ -59,25 +64,25 @@ Done:
    the score.
 3. Publish the repo, write the post, submit.
 
-## Demo, shot by shot (target 80 seconds)
+## Demo, shot by shot (recorded, 59 seconds)
 
 | Time | On screen | What it proves |
 |---|---|---|
-| 0–6s | Title, one line: "It scams your mother so real scammers can't." | The idea in one sentence |
-| 6–12s | Type a name, press Start, the first message arrives. | One graded answer in seconds, no signup |
-| 12–30s | Answer one message the way a hurried person would. On the scam, answer wrong **and say so out loud**: "I'm answering this one wrong on purpose, so you can see what happens after a miss." | What the person does |
-| 30–42s | Verdict is already there: the sentence that carries the fee is marked, the host is named, the rail quotes both. | Grading is code, and it points at evidence |
-| 42–58s | "Writing a new drill from this miss", then the next message arrives labelled **Written for … — New wording of the … trick you just missed.** | The agent noticed, and wrote for this person |
-| 58–68s | One genuine message, answered correctly. | Not everything is an attack |
-| 68–74s | Terminal: `sprite exec -s conartist -- tail -3 /.sprite/logs/services/conartist.log`, then `ls /home/sprite/data`. | It runs on a Sprite, the model comes through a connector, the curriculum is on disk |
-| 74–80s | The number: 21 drills, 19 right, 0 money lost, 2 false alarms. Under it: one person, one evening. | A number and its limit in the same frame |
+| 0–4s | The page as a stranger meets it: the idea, the name field, and a real drill already on the phone below. | One screen, no signup, and what a drill is |
+| 4–8s | A name is typed, *Begin the first drill*. | Setup is one field |
+| 8–14s | A genuine bank message, answered correctly. | Not everything is an attack |
+| 14–20s | A scam: $10,000 grant, $100 to claim it. | The corpus |
+| 20–30s | Answered wrong, labelled on screen as deliberate. The verdict is already there: three sentences marked, numbered, each with its warning. The coach reads it back, and *Writing a new drill from this miss* appears. | Grading is code, it points at evidence, and the model's job is only the wording |
+| 30–40s | The next message is the one the agent wrote: **Written for Dad — New wording of the investment and romance trick you just missed.** | The agent noticed, and wrote for this person |
+| 40–46s | That message, caught. *2 of 3 correct, 1 risky answer*. | The loop closes |
+| 46–52s | Three commands inside the Sprite: the connector, the log line that names the written drill, the database on disk. | It runs on a Sprite, through a connector, with state |
+| 52–59s | The number: 21 drills, 19 right, 0 money lost, 2 false alarms. One person, one evening. | A number and its limit in the same frame |
 
-Rules for the recording: no cuts inside a verdict, no voice-over claiming more
-than the screen shows, the deliberate miss is said out loud and never staged as
-being fooled, and the private URL is never typed on camera. If the agent's
-written drill does not arrive within ten seconds (the model sometimes writes
-something the validator throws away), miss the next scam again — that is the
-real behaviour, so keep it on camera rather than cutting.
+Rules for the recording: no voice-over claiming more than the screen shows, the
+deliberate miss is labelled on screen and never staged as being fooled, and no
+URL is typed on camera. The only thing removed is the wait for the model: the
+recorder is paused, the page is not reloaded, and the second segment opens on
+the same screen the first one ended on (D15).
 
 ## Cut on purpose
 

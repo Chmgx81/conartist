@@ -198,3 +198,22 @@ The same run also killed "one person, one sitting": it took 66 minutes with two
 long breaks. The number frame says **one person, one evening**, and the card
 states that the first ten and the last ten were both 90% — no improvement
 claimed, because there was none to claim.
+
+## D15. The demo pauses the recorder while the agent writes, and cuts nothing else
+
+The written drill is the product, and it is a network call to a model through a
+Sprite connector. Measured on the live machine, that call takes between two and
+forty-six seconds. A minute of a static screen in a one-minute video is not a
+demo, and speeding the footage up would be a small lie about how long it takes.
+
+So the take is recorded in two segments. The first ends on the screen that makes
+the promise — *Writing a new drill from this miss* — with the verdict, the
+marked sentences and the coach note already read. The recorder is stopped, the
+page is left alone, and the second segment opens on that same screen, clicks
+*Next message*, and shows the drill the log says was written for Dad. The page is
+never reloaded and nothing else is cut.
+
+The alternative — miss again on camera when the write is slow — was in the plan
+and is worse: the second miss is theatre, and it hides the only number a judge
+would want (how long the agent takes). The video states the wait; it just does
+not make anyone watch it.
