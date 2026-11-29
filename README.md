@@ -5,8 +5,9 @@
 A trainer that runs scam drills against your family, grades the answer with
 code, and writes the next message from whatever fooled them. It lives on a
 Sprite, so the curriculum survives between visits: it remembers what worked on
-Tuesday, writes new wordings on a timer, and costs nothing while idle. Model
-calls are the exception, and they are capped: see the connector section below.
+Tuesday, writes new wordings on a timer, and costs nothing while idle. The
+agent's own writing is the exception: at most twenty-four generation attempts a
+day, and a coach explanation is cached per answer.
 
 **Verify it in sixty seconds:** open https://conartist-b63gb.sprites.app, type
 a name, answer one message. Answer a scam wrongly and the agent writes you a
@@ -171,7 +172,7 @@ uv run --with ruff --python 3.13 ruff check .
 uv run --with mypy --python 3.13 mypy
 ```
 
-225 tests. They cover the grader, the drill selector, the HTTP surface, the
+227 tests. They cover the grader, the drill selector, the HTTP surface, the
 threading model, connector discovery, and every rule that decides whether a
 model-written drill is allowed to exist.
 

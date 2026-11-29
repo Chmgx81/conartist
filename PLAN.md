@@ -27,7 +27,7 @@ Done:
 - Evidence rail: each warning sign quotes the sentence that carries it.
 - Targeted drills: after a miss the agent writes one new wording for that
   person, served once and labelled with the reason.
-- HTTP surface, browser UI, no dependencies, 225 tests, ruff + mypy strict.
+- HTTP surface, browser UI, no dependencies, 227 tests, ruff + mypy strict.
 - Model-written drill variants behind a code validator.
 - Scheduler that stocks thin slots and answers misses on a six-hour timer.
 - Deployed to Sprite `conartist` (service + run.sh), database at

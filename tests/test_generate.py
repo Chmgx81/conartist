@@ -146,7 +146,9 @@ def test_the_agent_stops_writing_once_the_daily_budget_is_spent(conn, monkeypatc
     profiles, does not get unlimited model calls. The attempt is counted before
     the call, so a generation that is rejected still spends its slot."""
     for _ in range(scheduler.MAX_WRITES_PER_DAY):
-        store.note_write(conn)
+        assert store.reserve_write(
+            conn, scheduler.MAX_WRITES_PER_DAY, scheduler.DAY_SECONDS
+        )
     assert scheduler.budget_left(conn) == 0
 
     def explode(*args, **kwargs):
@@ -483,3 +485,37 @@ def test_a_genuine_message_teaches_nothing_to_write(tmp_path, monkeypatch):
         generate.model, "complete", lambda *a, **k: pytest.fail("model was called")
     )
     assert scheduler.targeted(BY_KEY["legit-clinic"], "Mum", MISS) is None
+
+
+def test_a_rejected_generation_still_spends_its_slot(conn, monkeypatch):
+    """One slot left, and the model writes something the validator throws
+    away. The run must stop, not walk to the next slot with a free pass."""
+    for _ in range(scheduler.MAX_WRITES_PER_DAY - 1):
+        assert store.reserve_write(
+            conn, scheduler.MAX_WRITES_PER_DAY, scheduler.DAY_SECONDS
+        )
+
+    calls: list[int] = []
+
+    def rejected(*args, **kwargs):
+        calls.append(1)
+        return None
+
+    monkeypatch.setattr(scheduler.model, "available", lambda: True)
+    monkeypatch.setattr(generate, "from_template", rejected)
+
+    assert scheduler.top_up(conn, limit=10) == []
+    assert len(calls) == 1
+    assert scheduler.budget_left(conn) == 0
+
+
+def test_the_last_slot_cannot_be_taken_twice(conn):
+    """The reservation is one INSERT ... SELECT, so the count it checks and the
+    row it writes cannot be split by another request."""
+    for _ in range(scheduler.MAX_WRITES_PER_DAY):
+        assert store.reserve_write(
+            conn, scheduler.MAX_WRITES_PER_DAY, scheduler.DAY_SECONDS
+        )
+    assert not store.reserve_write(
+        conn, scheduler.MAX_WRITES_PER_DAY, scheduler.DAY_SECONDS
+    )

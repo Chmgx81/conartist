@@ -235,16 +235,22 @@ def last_drill_key(conn: sqlite3.Connection, profile: str) -> str | None:
     return row["drill_key"] if row else None
 
 
-def note_write(conn: sqlite3.Connection) -> None:
-    """Record that a model write is about to be attempted.
+def reserve_write(conn: sqlite3.Connection, limit: int, seconds: float) -> bool:
+    """Take one write slot if fewer than ``limit`` were taken in ``seconds``.
 
-    The row goes in before the call, so a generation that fails validation, or
-    two requests that arrive together, still count. Counting stored drills
-    instead would let a model that keeps producing rejected text be called
-    without limit.
+    One statement, so two requests cannot both read the same count and both
+    take the last slot. The row is written before the model is called, so a
+    generation the validator rejects still spends the slot it used.
     """
-    conn.execute("INSERT INTO writes (ts) VALUES (?)", (time.time(),))
+    cursor = conn.execute(
+        """INSERT INTO writes (ts)
+           SELECT ? WHERE (
+               SELECT COUNT(*) FROM writes WHERE ts > ?
+           ) < ?""",
+        (time.time(), time.time() - seconds, limit),
+    )
     conn.commit()
+    return cursor.rowcount > 0
 
 
 def writes_since(conn: sqlite3.Connection, seconds: float) -> int:

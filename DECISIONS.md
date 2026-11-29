@@ -230,16 +230,18 @@ type a name, miss a drill on purpose and make the agent write. That is the
 product working, and it is also an open tap on the owner's connector credits.
 Three changes, all small:
 
-- **A daily ceiling.** `MAX_WRITES_PER_DAY = 24` in `scheduler.py`, checked
-  before the timer's top-up and before a targeted write. The attempt is written
-  to the `writes` table *before* the model is called, so a generation that is
-  rejected still spends its slot and two requests that arrive together cannot
-  share one. One family needs a handful of new wordings a day; a script that
-  creates profiles in a loop gets twenty-four attempts and then nothing.
+- **A daily ceiling.** `MAX_WRITES_PER_DAY = 24` in `scheduler.py`. A slot is
+  reserved with one `INSERT ... SELECT` against the `writes` table *before* the
+  model is called, and the loop stops when the reservation fails. So a rejected
+  generation spends its slot, and two requests cannot both take the last one.
+  One family needs a handful of new wordings a day; a script that creates
+  profiles in a loop gets twenty-four attempts and then nothing. This covers
+  generation only: the coach is cached, not counted.
 - **The coach remembers.** The same answer explains the same way every time, so
   `coach()` memoises one explanation per drill and action while it is in the
   cache (256 entries, cleared when full). A pair of simultaneous requests can
-  still both call the model; a loop cannot.
+  still both call the model, and a full cache clears rather than evicting. So
+  the coach is bounded in practice, not by a hard count.
 - **No profile list.** `GET /api/profiles` returned every name on the machine
   to anyone who asked. Nothing used it: the UI reads a scoreboard by name and
   `scripts/measure.py` creates a profile with the POST route. It is gone.
